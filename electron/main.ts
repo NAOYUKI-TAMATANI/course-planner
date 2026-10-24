@@ -1,0 +1,84 @@
+import { app, BrowserWindow, ipcMain } from "electron";
+import { join } from "node:path";
+
+const devServerUrl = "http://127.0.0.1:3000"
+
+let mainWindow: BrowserWindow | null = null;
+
+const createWindow = (): void => {
+  mainWindow = new BrowserWindow({
+    width: 1280,
+    height: 900,
+    minWidth: 800,
+    minHeight: 600,
+    title: "履修管理アプリ",
+    backgroundColor: "#f7f5f1",
+    webPreferences: {
+      preload: join(__dirname, "preload.cjs"),
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true,
+    }
+  });
+
+  mainWindow.loadURL(devServerUrl).catch((error) => {
+    console.error("画面の読み込みに失敗しました:", error);
+  });
+
+  mainWindow.on("closed", () => {
+    mainWindow = null;
+  });
+}
+
+const hasLock = app.requestSingleInstanceLock();
+
+if (!hasLock) {
+  app.quit();
+} else {
+  app.on("second-instance", () => {
+    if (!mainWindow) {
+      createWindow();
+      return;
+    }
+
+    if (mainWindow.isMinimized()) {
+      mainWindow.restore();
+    }
+
+    mainWindow.show();
+    mainWindow.focus();
+  });
+
+  app.whenReady().then(() => {
+    ipcMain.handle("app:get-platform", (event) => {
+      const senderFrame = event.senderFrame;
+  
+      if (
+        !mainWindow ||
+        event.sender.id !== mainWindow.webContents.id ||
+        !senderFrame ||
+        senderFrame.frameTreeNodeId !==
+        mainWindow.webContents.mainFrame.frameTreeNodeId ||
+        senderFrame.origin !== new URL(devServerUrl).origin
+      ) {
+        throw new Error("許可されていない画面からの呼び出しです");
+      }
+  
+      return process.platform;
+    });
+  
+    createWindow();
+  
+    app.on("activate", () => {
+      if (BrowserWindow.getAllWindows().length === 0) {
+        createWindow();
+      }
+    });
+  });
+  
+  app.on("window-all-closed", () => {
+    if (process.platform !== "darwin") {
+      app.quit();
+    }
+  });
+}

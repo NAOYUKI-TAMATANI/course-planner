@@ -2,11 +2,14 @@
   "name": "course-planner",
   "version": "0.1.0",
   "private": true,
+  "main": "dist-electron/electron/main.js",
   "scripts": {
-    "dev": "next dev",
+    "dev": "next dev --hostname 127.0.0.1 --port 3000",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "build:electron": "tsc --project tsconfig.electron.json",
+    "dev:desktop": "npm run build:electron && electron ."
   },
   "dependencies": {
     "next": "16.4.2",
@@ -17,6 +20,7 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "electron": "^45.0.0",
     "eslint": "^9",
     "eslint-config-next": "16.4.2",
     "typescript": "^5"
