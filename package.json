@@ -12,11 +12,13 @@
     "dev:desktop": "npm run build:electron && electron ."
   },
   "dependencies": {
+    "better-sqlite3": "13.0.3",
     "next": "16.4.2",
     "react": "19.3.0",
     "react-dom": "19.3.0"
   },
   "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",

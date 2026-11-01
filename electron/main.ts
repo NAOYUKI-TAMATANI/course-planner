@@ -1,5 +1,6 @@
 import { app, BrowserWindow, ipcMain } from "electron";
 import { join } from "node:path";
+import { openDatabase, closeDatabase } from "./database.js";
 
 const devServerUrl = "http://127.0.0.1:3000"
 
@@ -50,6 +51,14 @@ if (!hasLock) {
   });
 
   app.whenReady().then(() => {
+    try {
+      openDatabase();
+    } catch (error) {
+      console.log("[DB] 初期化に失敗しました:", error);
+      app.quit();
+      return;
+    }
+
     ipcMain.handle("app:get-platform", (event) => {
       const senderFrame = event.senderFrame;
   
@@ -80,5 +89,9 @@ if (!hasLock) {
     if (process.platform !== "darwin") {
       app.quit();
     }
+  });
+
+  app.on("will-quit", () => {
+    closeDatabase();
   });
 }
