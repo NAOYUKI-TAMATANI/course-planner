@@ -2,16 +2,23 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { usePlanner } from "@/components/PlannerProvider";
 
 export default function AppHeader() {
   const pathName = usePathname();
+  const { snapshot }= usePlanner();
+  const currentTerm = snapshot?.currentTerm;
 
   return (
     <header className="app-header">
       <div className="app-name">履修管理アプリ</div>
 
       <p className="current-term">
-        現在の学期：1年次 / Q1
+        現在の学期：
+        {currentTerm
+          ? `${currentTerm.yearLevel}年次 / Q${currentTerm.quarter}`
+          : "-"
+        }
       </p>
 
       <nav aria-label="メインメニュー">

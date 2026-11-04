@@ -1,4 +1,10 @@
 import type Database from "better-sqlite3";
+import { initialRequirements } from "./initial-requirement.js";
+import { seedCatalog } from "./seed-catalog.js";
+import { seedCourseOfferings } from "./seed-course-offerings.js";
+import { seedCoursePrerequisites } from "./seed-course-prerequisites.js";
+import { seedCoreRequirementCourses, seedOtherRequirementCourses } from "./seed-requirement-course.js";
+import { seedCreditSources } from "./seed-credit-sources.js";
 
 export const seedInitialData = (
   connection: Database.Database
@@ -65,8 +71,45 @@ export const seedInitialData = (
       ON CONFLICT(id) DO NOTHING
     `);
 
+  const insertGraduationRequirement = connection.prepare(`
+    INSERT INTO graduation_requirements (
+      id,
+      set_id,
+      rule_key,
+      major_label,
+      category_label,
+      required_units,
+      note,
+      badge,
+      kind,
+      sort_order,
+      parent_id,
+      display_row
+    )
+    VALUES (
+      @id,
+      @setId,
+      @ruleKey,
+      @majorLabel,
+      @categoryLabel,
+      @requiredUnits,
+      @note,
+      @badge,
+      @kind,
+      @sortOrder,
+      @parentId,
+       @displayRow
+    )
+    ON CONFLICT(id) DO NOTHING
+  `);
+
   const seed = connection.transaction(() => {
-    for (let termNo = 1; termNo <= maxTerms; termNo += 1) {
+    seedCatalog(connection);
+    seedCourseOfferings(connection);
+    seedCoursePrerequisites(connection);
+    seedCreditSources(connection);
+
+    for (let termNo = 1; termNo <= maxTerms; termNo++) {
       const termOffset = termNo - 1;
       const quarterOffset = admissionQuarter - 1 + termOffset;
 
@@ -89,6 +132,30 @@ export const seedInitialData = (
       id: requirementSetId,
       admissionYear: admissionYear,
     });
+
+    for (let index = 0; index < initialRequirements.length; index++) {
+      const requirement = initialRequirements[index];
+
+      insertGraduationRequirement.run({
+        id: `${requirementSetId}:${requirement.ruleKey}`,
+        setId: requirementSetId,
+        ruleKey: requirement.ruleKey,
+        majorLabel: requirement.majorLabel,
+        categoryLabel: requirement.categoryLabel,
+        requiredUnits: requirement.requiredUnits,
+        note: requirement.note,
+        badge: requirement.badge,
+        kind: requirement.kind,
+        sortOrder: index,
+        parentId: requirement.parentRuleKey
+          ? `${requirementSetId}:${requirement.parentRuleKey}`
+          : null,
+        displayRow: requirement.displayRow === false ? 0 : 1,
+      });
+    }
+
+    seedCoreRequirementCourses(connection, requirementSetId);
+    seedOtherRequirementCourses(connection, requirementSetId);
 
     insertStudentSetting.run({
       admissionYear: admissionYear,

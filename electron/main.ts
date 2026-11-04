@@ -1,10 +1,26 @@
-import { app, BrowserWindow, ipcMain } from "electron";
+import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent } from "electron";
 import { join } from "node:path";
 import { openDatabase, closeDatabase } from "./database.js";
+import { readPlannerSnapshot } from "./planner-repository.js";
 
 const devServerUrl = "http://127.0.0.1:3000"
 
 let mainWindow: BrowserWindow | null = null;
+
+const assertTrustedSender = (event: IpcMainInvokeEvent): void => {
+  const senderFrame = event.senderFrame;
+
+  if (
+    !mainWindow ||
+    event.sender.id !== mainWindow.webContents.id ||
+    !senderFrame ||
+    senderFrame.frameTreeNodeId !==
+    mainWindow.webContents.mainFrame.frameTreeNodeId ||
+    senderFrame.origin !== new URL(devServerUrl).origin
+  ) {
+    throw new Error("許可されていない画面からの呼び出しです。");
+  }
+};
 
 const createWindow = (): void => {
   mainWindow = new BrowserWindow({
@@ -53,6 +69,13 @@ if (!hasLock) {
   app.whenReady().then(() => {
     try {
       openDatabase();
+
+      const snapshot = readPlannerSnapshot();
+
+      console.log(
+        `[App] ${snapshot.catalog.length}科目 / ${snapshot.currentTerm.yearLevel}年次 Q${snapshot.currentTerm.quarter}`
+      );
+
     } catch (error) {
       console.log("[DB] 初期化に失敗しました:", error);
       app.quit();
@@ -60,31 +83,24 @@ if (!hasLock) {
     }
 
     ipcMain.handle("app:get-platform", (event) => {
-      const senderFrame = event.senderFrame;
-  
-      if (
-        !mainWindow ||
-        event.sender.id !== mainWindow.webContents.id ||
-        !senderFrame ||
-        senderFrame.frameTreeNodeId !==
-        mainWindow.webContents.mainFrame.frameTreeNodeId ||
-        senderFrame.origin !== new URL(devServerUrl).origin
-      ) {
-        throw new Error("許可されていない画面からの呼び出しです");
-      }
-  
+      assertTrustedSender(event);
       return process.platform;
     });
-  
+
+    ipcMain.handle("planner:get-snapshot", (event) => {
+      assertTrustedSender(event);
+      return readPlannerSnapshot();
+    });
+
     createWindow();
-  
+
     app.on("activate", () => {
       if (BrowserWindow.getAllWindows().length === 0) {
         createWindow();
       }
     });
   });
-  
+
   app.on("window-all-closed", () => {
     if (process.platform !== "darwin") {
       app.quit();

@@ -67,81 +67,12 @@ export const openDatabase = (): void => {
 
     seedInitialData(connection);
 
-    const studentSettings = connection
-      .prepare(`
-        SELECT *
-        FROM student_settings
-        WHERE id = 1
-      `)
-      .get();
-
-    const requirementSets = connection
-      .prepare(`
-        SELECT id, name, total_units, provisional
-        FROM requirement_sets
-        ORDER BY id
-        `)
-      .all();
-
-    const initialTerms = connection
-      .prepare(`
-        SELECT term_no, academic_year, quarter, year_level
-        FROM terms
-        ORDER BY term_no
-      `)
-      .all();
-
-    const schemaVersion = connection.pragma("user_version", {
-      simple: true,
-    });
-
-    const tables = connection
-      .prepare(`
-        SELECT name
-        FROM sqlite_schema
-        WHERE type = 'table'
-          AND name NOT LIKE 'sqlite_%'
-        ORDER BY name
-      `)
-      .all();
-
-    const indexes = connection
-      .prepare(`
-        SELECT name, tbl_name
-        FROM sqlite_schema
-        WHERE type = 'index'
-          AND sql IS NOT NULL
-        ORDER BY name
-        `)
-      .all();
-
-    const triggers = connection
-      .prepare(`
-        SELECT name, tbl_name
-        FROM sqlite_schema
-        WHERE type = 'trigger'
-        ORDER BY name
-          `)
-      .all();
-
     database = connection;
 
-    console.log("[DB] 接続先：", databasePath);
-    console.log("[DB] 外部キー", foreignKeys);
-    console.log("[DB] スキーマ版", schemaVersion);
-    console.log("[DB] テーブル", tables);
-    console.log("[DB] 索引一覧：", indexes);
-    console.log("[DB] トリガー一覧：", triggers);
-    console.log("[DB] 対応スキーマ版", SCHEMA_VERSION);
+    console.log("[DB] 接続先:", databasePath);
+    console.log("[DB] スキーマ版:", SCHEMA_VERSION);
     console.log("[DB] スキーマ検査: OK");
-    console.log("[DB] 学期数：", initialTerms.length);
-    console.log("[DB] 先頭学期：", initialTerms[0]);
-    console.log("[DB] 卒業要件版", requirementSets);
-    console.log(
-      "[DB] 最終学期：",
-      initialTerms[initialTerms.length - 1]
-    );
-    console.log("[DB] 学生設定", studentSettings);
+
   } catch (error) {
     connection.close();
     throw error;
@@ -156,3 +87,11 @@ export const closeDatabase = (): void => {
   database.close();
   database = null;
 }
+
+export const getDatabase = (): Database.Database => {
+  if (database === null) {
+    throw new Error("DBが初期化されていません。");
+  }
+
+  return database;
+};

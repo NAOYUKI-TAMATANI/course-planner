@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import AppHeader from "@/components/AppHeader";
 import "./globals.css";
+import { PlannerProvider } from "@/components/PlannerProvider";
 
 export const metadata: Metadata = {
   title: "履修管理アプリ",
@@ -16,9 +17,11 @@ export default function RootLayout({ children }: RootLayoutProps) {
   return (
     <html lang="ja">
       <body>
-        <AppHeader />
-        {children}
-        </body>
+        <PlannerProvider>
+          <AppHeader />
+          {children}
+        </PlannerProvider>
+      </body>
     </html>
   );
 }

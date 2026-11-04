@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { sampleCourses } from "@/data/sample-courses";
+import { usePlanner } from "@/components/PlannerProvider";
 
 const categoryFilters = [
   "すべて",
@@ -16,13 +16,16 @@ const categoryFilters = [
 ];
 
 export default function RegistrationPage() {
+  const { snapshot, isLoading, error } = usePlanner();
+  const catalog = snapshot?.catalog ?? [];
+
   const [selectedYear, setSelectedYear] = useState("all");
   const [selectedCategory, setSelectedCategory] = useState("すべて");
   const [searchText, setSearchText] = useState("");
 
   const normalizedSearch = searchText.trim().toLowerCase();
 
-  const filteredCourses = sampleCourses.filter(
+  const filteredCourses = catalog.filter(
     (course) => {
       const matchesYear =
         selectedYear === "all" ||
@@ -51,7 +54,9 @@ export default function RegistrationPage() {
           </div>
 
           <span>
-            {filteredCourses.length} / {sampleCourses.length}科目
+            {isLoading || error
+              ? "- / -科目"
+              : `${filteredCourses.length} / ${catalog.length}科目`}
           </span>
         </div>
 
@@ -92,14 +97,26 @@ export default function RegistrationPage() {
             ))}
           </div>
 
-          <input type="search" 
-          className="catalog-search"
-          aria-label="科目名で検索"
-          placeholder="科目名で検索"
-          value={searchText}
-          onChange={(event) => setSearchText(event.target.value)}
+          <input type="search"
+            className="catalog-search"
+            aria-label="科目名で検索"
+            placeholder="科目名で検索"
+            value={searchText}
+            onChange={(event) => setSearchText(event.target.value)}
           />
         </div>
+
+        {isLoading && (
+          <p className="catalog-empty" role="status">
+            科目データを読み込んでいます。
+          </p>
+        )}
+
+        {error && (
+          <p className="catalog-empty" role="alert">
+            {error}
+          </p>
+        )}
 
         <div className="course-grid">
           {filteredCourses.map((course) => (
@@ -128,7 +145,7 @@ export default function RegistrationPage() {
           ))}
         </div>
 
-        {filteredCourses.length === 0 && (
+        {!isLoading && !error && filteredCourses.length === 0 && (
           <p className="catalog-empty">
             条件に一致する科目はありません。
           </p>
