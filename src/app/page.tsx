@@ -16,8 +16,19 @@ const categoryFilters = [
 ];
 
 export default function RegistrationPage() {
-  const { snapshot, isLoading, error } = usePlanner();
+  const { snapshot, isLoading, error, isSaving, actionError, toggleBasketCourse, submitBasket, clearBasket } = usePlanner();
   const catalog = snapshot?.catalog ?? [];
+  const registeredCourseIds = new Set(
+    snapshot?.currentEnrollments.map((enrollment) => enrollment.courseId) ?? [],
+  );
+  const basketCourses = (snapshot?.basketCourseIds ?? [])
+    .map((courseId) => catalog.find((course) => course.id === courseId))
+    .filter((course) => course !== undefined);
+
+  const basketUnits = basketCourses.reduce(
+    (total, course) => total + course.units,
+    0,
+  );
 
   const [selectedYear, setSelectedYear] = useState("all");
   const [selectedCategory, setSelectedCategory] = useState("すべて");
@@ -118,31 +129,48 @@ export default function RegistrationPage() {
           </p>
         )}
 
+        {actionError && (
+          <p className="catalog-empty" role="alert">
+            {actionError}
+          </p>
+        )}
+
         <div className="course-grid">
-          {filteredCourses.map((course) => (
-            <article className="course-card" key={course.id}>
-              <div className="course-title-row">
-                <h2>{course.name}</h2>
-                <span className="unit-pill">
-                  {course.units}単位
-                </span>
-              </div>
+          {filteredCourses.map((course) => {
+            const isInBasket =
+              snapshot?.basketCourseIds.includes(course.id) ?? false;
 
-              <div className="course-tags">
-                <span>{course.category}</span>
-                <span>{course.subCategory}</span>
-                <span>{course.standardYear}年 / {course.method}</span>
-              </div>
+            const isRegistered = registeredCourseIds.has(course.id);
+            const basketButtonLabel = isInBasket ? "かごから削除" : "かごに追加";
 
-              <button
-                type="button"
-                className="add-course-button"
-                disabled
-              >
-                かごに追加
-              </button>
-            </article>
-          ))}
+            return (
+              <article className="course-card" key={course.id}>
+                <div className="course-title-row">
+                  <h2>{course.name}</h2>
+                  <span className="unit-pill">
+                    {course.units}単位
+                  </span>
+                </div>
+
+                <div className="course-tags">
+                  <span>{course.category}</span>
+                  <span>{course.subCategory}</span>
+                  <span>{course.standardYear}年 / {course.method}</span>
+                </div>
+
+                <button
+                  type="button"
+                  className="add-course-button"
+                  data-in-basket={isInBasket && !isRegistered}
+                  data-registered={isRegistered}
+                  disabled={isRegistered || isSaving}
+                  onClick={() => void toggleBasketCourse(course.id)}
+                >
+                  {isRegistered ? "登録済み" : basketButtonLabel}
+                </button>
+              </article>
+            )
+          })}
         </div>
 
         {!isLoading && !error && filteredCourses.length === 0 && (
@@ -151,6 +179,46 @@ export default function RegistrationPage() {
           </p>
         )}
       </section>
+
+      {basketCourses.length > 0 && (
+        <aside className="basket-panel" aria-labelledby="basket-title">
+          <div className="basket-heading">
+            <div>
+              <h2 id="basket-title">履修カゴ</h2>
+              <p>{basketCourses.length}科目 / {basketUnits}単位</p>
+            </div>
+            <button
+              type="button"
+              className="basket-clear-button"
+              disabled={isSaving}
+              onClick={() => void clearBasket()}
+            >
+              クリア
+            </button>
+          </div>
+
+          <ul className="basket-list">
+            {basketCourses.map((course) => (
+              <li key={course.id}>
+                <span>{course.name}</span>
+                <span>{course.units}単位</span>
+              </li>
+            ))}
+          </ul>
+          <button
+            type="button"
+            className="basket-register-button"
+            disabled={isSaving}
+            onClick={() => {
+              if (window.confirm(`${basketCourses.length}科目を履修登録しますか？`)) {
+                void submitBasket()
+              }
+            }}
+          >
+            履修登録
+          </button>
+        </aside>
+      )}
     </main>
   );
 }

@@ -1,5 +1,5 @@
 import type { Course } from "../src/types/course.js";
-import type { PlannerSnapshot, Term } from "../src/types/planners.js";
+import type { CurrentEnrollment, PlannerSnapshot, Term } from "../src/types/planners.js";
 import { getDatabase } from "./database.js";
 
 export const readPlannerSnapshot = (): PlannerSnapshot => {
@@ -41,8 +41,151 @@ export const readPlannerSnapshot = (): PlannerSnapshot => {
       `)
     .all();
 
+  const basketRows = connection
+    .prepare<[], { courseId: string }>(`
+        SELECT course_id AS courseId
+        FROM course_basket
+        ORDER BY added_at, course_id
+      `)
+    .all();
+
+  const basketCourseIds = basketRows.map((row) => row.courseId);
+
+  const currentEnrollments = connection
+    .prepare<[number], CurrentEnrollment>(`
+        SELECT 
+          id,
+          course_id AS courseId,
+          course_name_snapshot AS courseName,
+          units_snapshot AS units
+        FROM enrollments
+        WHERE term_id = ? AND status = 'enrolled'
+        ORDER BY id
+      `)
+    .all(currentTerm.id);
+
   return {
     catalog,
     currentTerm,
+    basketCourseIds,
+    currentEnrollments,
   };
+};
+
+export const addCourseToBasket = (courseId: string): void => {
+  const connection = getDatabase();
+
+  const course = connection
+    .prepare<[string], { id: string }>(`
+        SELECT id
+        FROM courses
+        WHERE id = ? AND active = 1
+      `)
+    .get(courseId);
+
+  if (course === undefined) {
+    throw new Error("かごに追加できる科目が見つかりません。");
+  }
+
+  connection
+    .prepare<[string, string]>(`
+        INSERT INTO course_basket (course_id, added_at)
+        VALUES (?, ?)
+        ON CONFLICT(course_id) DO NOTHING
+    `)
+    .run(courseId, new Date().toISOString());
+};
+
+export const removeCourseFromBasket = (courseId: string): void => {
+  const connection = getDatabase();
+
+  connection
+    .prepare<[string]>(`
+        DELETE FROM course_basket
+        WHERE course_id= ?
+    `)
+    .run(courseId);
+};
+
+export const clearCourseBasket = (): void => {
+  const connection = getDatabase();
+  connection.prepare("DELETE FROM course_basket").run();
+};
+
+export const registerBasketCourses = (): number => {
+  const connection = getDatabase();
+
+  const register = connection.transaction(() => {
+    const { currentTerm, basketCourseIds } = readPlannerSnapshot();
+
+    if (currentTerm.closedAt !== null) {
+      throw new Error("現在の学期は締め切られています。");
+    }
+
+    if (basketCourseIds.length === 0) {
+      throw new Error("履修カゴに科目を追加してください。");
+    }
+
+    const result = connection
+      .prepare<{ termId: number; registeredAt: string }>(`
+        INSERT INTO enrollments (
+          course_id, attempt_number, term_id, source_type, status,
+          course_name_snapshot, units_snapshot, registered_at, legacy_record
+        )
+        SELECT 
+        c.id,
+        COALESCE((
+          SELECT MAX(e.attempt_number)
+          FROM enrollments AS e
+          WHERE e.course_id = c.id AND e.source_type = 'course'
+        ), 0) + 1,
+        @termId, 'course', 'enrolled', c.name, c.units, @registeredAt, 0
+      FROM course_basket AS b
+      JOIN courses AS c ON c.id = b.course_id
+      WHERE c.active = 1
+        AND NOT EXISTS (
+          SELECT 1
+          FROM enrollments AS e
+          WHERE e.course_id = c.id
+            AND e.status IN ('enrolled', 'acquired')
+        )
+      ORDER BY b.added_at, b.course_id
+    `)
+      .run({
+        termId: currentTerm.id,
+        registeredAt: new Date().toISOString(),
+      });
+
+    if (result.changes !== basketCourseIds.length) {
+      throw new Error("履修登録できない科目がカゴに含まれています。");
+    }
+
+    clearCourseBasket();
+
+    return result.changes;
+  });
+
+  return register.immediate();
+};
+
+export const cancelEnrollment = (enrollmentId: number): void => {
+  const connection = getDatabase();
+
+  const result = connection
+    .prepare<[number]>(`
+        DELETE FROM enrollments
+        WHERE id = ?
+          AND status = 'enrolled'
+          AND term_id = (
+            SELECT t.id
+            FROM student_settings AS s
+            JOIN terms AS t ON t.id = s.current_term_id
+            WHERE s.id = 1 AND t.closed_at IS NULL
+          )
+      `)
+    .run(enrollmentId);
+
+  if (result.changes !== 1) {
+    throw new Error("取り消せる履修記録が見つかりません");
+  }
 };

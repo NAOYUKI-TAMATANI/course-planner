@@ -2,11 +2,21 @@
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import type { PlannerSnapshot } from "@/types/planners";
+import type { CoursePlannerApi } from "@/types/desktop-api";
 
-type PlannerContextValue = {
+type PlannerState = {
   snapshot: PlannerSnapshot | null;
   isLoading: boolean;
   error: string | null;
+};
+
+type PlannerContextValue = PlannerState & {
+  isSaving: boolean;
+  actionError: string | null;
+  toggleBasketCourse: (courseId: string) => Promise<void>;
+  submitBasket: () => Promise<void>;
+  clearBasket: () => Promise<void>;
+  cancelEnrollment: (enrollmentId: number) => Promise<void>;
 };
 
 type PlannerProviderProps = {
@@ -16,11 +26,14 @@ type PlannerProviderProps = {
 const PlannerContext = createContext<PlannerContextValue | null>(null);
 
 export const PlannerProvider = ({ children }: PlannerProviderProps) => {
-  const [state, setState] = useState<PlannerContextValue>({
+  const [state, setState] = useState<PlannerState>({
     snapshot: null,
     isLoading: true,
     error: null,
   });
+
+  const [isSaving, setIsSaving] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -65,8 +78,57 @@ export const PlannerProvider = ({ children }: PlannerProviderProps) => {
     };
   }, []);
 
+  const runPlannerAction = async (
+    action: (api: CoursePlannerApi, snapshot: PlannerSnapshot) => Promise<unknown>,
+  ): Promise<void> => {
+    const api = window.coursePlanner;
+    const snapshot = state.snapshot;
+
+    if (!api || !snapshot || isSaving) {
+      return;
+    }
+
+    setIsSaving(true);
+    setActionError(null);
+
+    try {
+      await action(api, snapshot);
+      const upDatedSnapshot = await api.getSnapshot();
+
+      setState({
+        snapshot: upDatedSnapshot,
+        isLoading: false,
+        error: null,
+      });
+    } catch (cause) {
+      console.error("履修データの操作に失敗しました", cause);
+      setActionError("変更を反映できませんでした・画面を再読み込みして状態を確認してください。");
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const toggleBasketCourse = (courseId: string): Promise<void> =>
+    runPlannerAction((api, snapshot) => {
+      if (snapshot.basketCourseIds.includes(courseId)) {
+        return api.removeFromBasket(courseId);
+      }
+
+      return api.addToBasket(courseId);
+    });
+
+  const submitBasket = (): Promise<void> =>
+    runPlannerAction((api) => api.registerBasket());
+
+    const clearBasket = (): Promise<void> =>
+    runPlannerAction((api) => api.clearBasket());
+
+  const cancelEnrollment = (enrollmentId: number): Promise<void> =>
+    runPlannerAction((api) => api.cancelEnrollment(enrollmentId));
+
   return (
-    <PlannerContext.Provider value={state}>
+    <PlannerContext.Provider
+      value={{ ...state, isSaving, actionError, toggleBasketCourse, submitBasket, cancelEnrollment, clearBasket }}>
       {children}
     </PlannerContext.Provider>
   );

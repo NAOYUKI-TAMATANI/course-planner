@@ -1,7 +1,7 @@
 import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent } from "electron";
 import { join } from "node:path";
 import { openDatabase, closeDatabase } from "./database.js";
-import { readPlannerSnapshot } from "./planner-repository.js";
+import { addCourseToBasket, readPlannerSnapshot, removeCourseFromBasket, registerBasketCourses, cancelEnrollment, clearCourseBasket } from "./planner-repository.js";
 
 const devServerUrl = "http://127.0.0.1:3000"
 
@@ -21,6 +21,15 @@ const assertTrustedSender = (event: IpcMainInvokeEvent): void => {
     throw new Error("許可されていない画面からの呼び出しです。");
   }
 };
+
+const requireCourseId = (courseId: unknown): string => {
+  if (typeof courseId !== "string" || courseId.trim() === "") {
+    throw new Error("科目IDを指定してください。");
+  }
+
+  return courseId;
+};
+
 
 const createWindow = (): void => {
   mainWindow = new BrowserWindow({
@@ -90,6 +99,40 @@ if (!hasLock) {
     ipcMain.handle("planner:get-snapshot", (event) => {
       assertTrustedSender(event);
       return readPlannerSnapshot();
+    });
+
+    ipcMain.handle("basket:add", (event, courseId: unknown) => {
+      assertTrustedSender(event);
+      addCourseToBasket(requireCourseId(courseId));
+    });
+
+    ipcMain.handle("basket:remove", (event, courseId: unknown) => {
+      assertTrustedSender(event);
+      removeCourseFromBasket(requireCourseId(courseId));
+    });
+
+        ipcMain.handle("basket:clear", (event) => {
+      assertTrustedSender(event);
+      clearCourseBasket();
+    });
+
+    ipcMain.handle("basket:register", (event) => {
+      assertTrustedSender(event);
+      return registerBasketCourses();
+    });
+
+    ipcMain.handle("enrollment:cancel", (event, enrollmentId: unknown) => {
+      assertTrustedSender(event);
+      
+      if (
+        typeof enrollmentId !== "number" ||
+        !Number.isSafeInteger(enrollmentId) ||
+        enrollmentId <= 0
+      ) {
+        throw new Error("有効な履修記録をIDを指定してください。");
+      }
+
+      cancelEnrollment(enrollmentId);
     });
 
     createWindow();

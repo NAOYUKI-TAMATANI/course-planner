@@ -9,7 +9,16 @@ export type Term = {
   closedAt: string | null;
 };
 
+export type CurrentEnrollment = {
+  id: number;
+  courseId: string;
+  courseName: string;
+  units: number;
+};
+
 export type PlannerSnapshot  = {
   catalog: Course[];
   currentTerm: Term;
+  basketCourseIds: string[];
+  currentEnrollments: CurrentEnrollment[];
 };
