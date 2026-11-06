@@ -1,5 +1,5 @@
 import type { Course } from "../src/types/course.js";
-import type { CurrentEnrollment, PlannerSnapshot, Term } from "../src/types/planners.js";
+import type { CurrentEnrollment, PlannerSnapshot, Term, Grade } from "../src/types/planners.js";
 import { getDatabase } from "./database.js";
 
 export const readPlannerSnapshot = (): PlannerSnapshot => {
@@ -57,7 +57,8 @@ export const readPlannerSnapshot = (): PlannerSnapshot => {
           id,
           course_id AS courseId,
           course_name_snapshot AS courseName,
-          units_snapshot AS units
+          units_snapshot AS units,
+          draft_grade AS draftGrade
         FROM enrollments
         WHERE term_id = ? AND status = 'enrolled'
         ORDER BY id
@@ -188,4 +189,91 @@ export const cancelEnrollment = (enrollmentId: number): void => {
   if (result.changes !== 1) {
     throw new Error("取り消せる履修記録が見つかりません");
   }
+};
+
+export const saveDraftGrade = (enrollmentId: number, grade: Grade): void => {
+  const connection = getDatabase();
+
+  const result = connection
+    .prepare<[Grade, number]>(`
+        UPDATE enrollments
+        SET draft_grade = ?
+        WHERE id = ?
+          AND status = 'enrolled'
+          AND term_id = (
+            SELECT t.id
+            FROM student_settings AS s
+            JOIN terms AS t ON t.id = s.current_term_id
+            WHERE s.id = 1 AND t.closed_at IS NULL
+          )
+      `)
+    .run(grade, enrollmentId);
+
+  if (result.changes !== 1) {
+    throw new Error("仮成績を保存できる履修記録が見つかりません。");
+  }
+};
+
+export const advanceTerm = (): void => {
+  const connection = getDatabase();
+
+  const advance = connection.transaction(() => {
+    const { currentTerm, currentEnrollments } = readPlannerSnapshot();
+
+    if (currentTerm.closedAt !== null) {
+      throw new Error("現在の学期はすでに終了しています。");
+    }
+
+    if (currentEnrollments.length === 0) {
+      throw new Error("履修中の科目がないため、学期を更新できません。");
+    }
+
+    if (currentEnrollments.some((enrollment) => enrollment.draftGrade === null)) {
+      throw new Error("すべての履修中の科目の成績を入力してください。");
+    }
+
+    const schedule = connection
+      .prepare<[number], { maxTerms: number; nextTermId: number | null }>(`
+        SELECT s.max_terms AS maxTerms, t.id AS nextTermId
+        FROM student_settings AS s
+        LEFT JOIN terms AS t
+          ON t.term_no = ?
+          AND t.term_no <= s.max_terms
+          AND t.closed_at IS NULL
+        WHERE s.id = 1
+     `)
+      .get(currentTerm.termNo + 1);
+
+    if (
+      !schedule ||
+      (currentTerm.termNo < schedule.maxTerms && schedule.nextTermId === null)
+    ) {
+      throw new Error("次の学期の設定を確認してください。");
+    }
+
+    const now = new Date().toISOString();
+
+    connection
+      .prepare<[string, number]>(`
+        UPDATE enrollments
+        SET grade = draft_grade,
+            status = CASE WHEN draft_grade = 'F' THEN 'failed' ELSE 'acquired' END,
+            draft_grade = NULL,
+            confirmed_at = ?
+        WHERE term_id= ? AND status = 'enrolled'
+    `)
+      .run(now, currentTerm.id);
+
+    connection
+      .prepare<[string, number]>("UPDATE terms SET closed_at = ? WHERE id = ?")
+      .run(now, currentTerm.id);
+
+    if (schedule.nextTermId !== null) {
+      connection
+        .prepare<[number]>("UPDATE student_settings SET current_term_id = ? WHERE id = 1")
+        .run(schedule.nextTermId);
+    }
+  });
+
+  advance.immediate();
 };

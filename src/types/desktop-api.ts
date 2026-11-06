@@ -1,4 +1,4 @@
-import type { PlannerSnapshot } from "./planners.js";
+import type { Grade, PlannerSnapshot } from "./planners.js";
 
 export type CoursePlannerApi = {
   readonly isDesktop: true;
@@ -9,4 +9,6 @@ export type CoursePlannerApi = {
   readonly clearBasket: () => Promise<void>;
   readonly registerBasket: () => Promise<number>;
   readonly cancelEnrollment: (enrollmentId: number) => Promise<void>;
+  readonly saveDraftGrade: (enrollmentId: number, grade: Grade) => Promise<void>;
+  readonly advanceTerm: () => Promise<void>;
 };

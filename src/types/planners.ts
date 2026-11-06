@@ -9,11 +9,15 @@ export type Term = {
   closedAt: string | null;
 };
 
+export const gradeValues = ["S" , "A" , "B" , "C" , "N" , "F"] as const;
+export type Grade = (typeof gradeValues)[number];
+
 export type CurrentEnrollment = {
   id: number;
   courseId: string;
   courseName: string;
   units: number;
+  draftGrade: Grade | null;
 };
 
 export type PlannerSnapshot  = {

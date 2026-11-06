@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import type { PlannerSnapshot } from "@/types/planners";
+import type { Grade, PlannerSnapshot } from "@/types/planners";
 import type { CoursePlannerApi } from "@/types/desktop-api";
 
 type PlannerState = {
@@ -17,6 +17,8 @@ type PlannerContextValue = PlannerState & {
   submitBasket: () => Promise<void>;
   clearBasket: () => Promise<void>;
   cancelEnrollment: (enrollmentId: number) => Promise<void>;
+  saveDraftGrade: (enrollmentId: number, grade: Grade) => Promise<void>;
+  advanceTerm: () => Promise<void>;
 };
 
 type PlannerProviderProps = {
@@ -120,15 +122,21 @@ export const PlannerProvider = ({ children }: PlannerProviderProps) => {
   const submitBasket = (): Promise<void> =>
     runPlannerAction((api) => api.registerBasket());
 
-    const clearBasket = (): Promise<void> =>
+  const clearBasket = (): Promise<void> =>
     runPlannerAction((api) => api.clearBasket());
 
   const cancelEnrollment = (enrollmentId: number): Promise<void> =>
     runPlannerAction((api) => api.cancelEnrollment(enrollmentId));
 
+  const saveDraftGrade = (enrollmentId: number, grade: Grade): Promise<void> =>
+    runPlannerAction((api) => api.saveDraftGrade(enrollmentId, grade));
+
+  const advanceTerm = (): Promise<void> =>
+    runPlannerAction((api) => api.advanceTerm());
+
   return (
     <PlannerContext.Provider
-      value={{ ...state, isSaving, actionError, toggleBasketCourse, submitBasket, cancelEnrollment, clearBasket }}>
+      value={{ ...state, isSaving, actionError, toggleBasketCourse, submitBasket, cancelEnrollment, clearBasket, saveDraftGrade, advanceTerm }}>
       {children}
     </PlannerContext.Provider>
   );

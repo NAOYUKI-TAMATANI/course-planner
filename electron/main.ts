@@ -1,7 +1,8 @@
 import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent } from "electron";
 import { join } from "node:path";
 import { openDatabase, closeDatabase } from "./database.js";
-import { addCourseToBasket, readPlannerSnapshot, removeCourseFromBasket, registerBasketCourses, cancelEnrollment, clearCourseBasket } from "./planner-repository.js";
+import { addCourseToBasket, readPlannerSnapshot, removeCourseFromBasket, registerBasketCourses, cancelEnrollment, clearCourseBasket, saveDraftGrade, advanceTerm } from "./planner-repository.js";
+import { gradeValues } from "../src/types/planners.js";
 
 const devServerUrl = "http://127.0.0.1:3000"
 
@@ -29,6 +30,19 @@ const requireCourseId = (courseId: unknown): string => {
 
   return courseId;
 };
+
+const requireEnrollmentId = (enrollmentId: unknown): number => {
+  if (
+    typeof enrollmentId !== "number" ||
+    !Number.isSafeInteger(enrollmentId) ||
+    enrollmentId <= 0
+  ) {
+    throw new Error("有効な履修記録IDを指定してください。");
+  }
+
+  return enrollmentId;
+};
+
 
 
 const createWindow = (): void => {
@@ -111,7 +125,7 @@ if (!hasLock) {
       removeCourseFromBasket(requireCourseId(courseId));
     });
 
-        ipcMain.handle("basket:clear", (event) => {
+    ipcMain.handle("basket:clear", (event) => {
       assertTrustedSender(event);
       clearCourseBasket();
     });
@@ -123,16 +137,27 @@ if (!hasLock) {
 
     ipcMain.handle("enrollment:cancel", (event, enrollmentId: unknown) => {
       assertTrustedSender(event);
-      
-      if (
-        typeof enrollmentId !== "number" ||
-        !Number.isSafeInteger(enrollmentId) ||
-        enrollmentId <= 0
-      ) {
-        throw new Error("有効な履修記録をIDを指定してください。");
-      }
+      cancelEnrollment(requireEnrollmentId(enrollmentId));
+    });
 
-      cancelEnrollment(enrollmentId);
+    ipcMain.handle(
+      "enrollment:save-draft-grade",
+      (event, enrollmentId: unknown, grade: unknown) => {
+        assertTrustedSender(event);
+
+        const id = requireEnrollmentId(enrollmentId);
+        const validGrade = gradeValues.find((value) => value === grade);
+
+        if (validGrade === undefined) {
+          throw new Error("評価は S・A・B・C・N・F から選んでください。");
+        }
+        saveDraftGrade(id, validGrade);
+      },
+    );
+
+    ipcMain.handle("term:advance", (event) => {
+      assertTrustedSender(event);
+      advanceTerm();
     });
 
     createWindow();

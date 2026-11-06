@@ -11,6 +11,9 @@ const api: CoursePlannerApi = {
   registerBasket: () => ipcRenderer.invoke("basket:register"),
   cancelEnrollment: (enrollmentId) => 
     ipcRenderer.invoke("enrollment:cancel", enrollmentId),
+  saveDraftGrade: (enrollmentId, grade) => 
+    ipcRenderer.invoke("enrollment:save-draft-grade", enrollmentId, grade),
+    advanceTerm: () => ipcRenderer.invoke("term:advance"),
 };
 
 contextBridge.exposeInMainWorld("coursePlanner", api);
