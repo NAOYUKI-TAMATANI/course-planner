@@ -1,8 +1,8 @@
 import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent } from "electron";
 import { join } from "node:path";
 import { openDatabase, closeDatabase } from "./database.js";
-import { addCourseToBasket, readPlannerSnapshot, removeCourseFromBasket, registerBasketCourses, cancelEnrollment, clearCourseBasket, saveDraftGrade, advanceTerm } from "./planner-repository.js";
-import { gradeValues } from "../src/types/planners.js";
+import { addCourseToBasket, readPlannerSnapshot, removeCourseFromBasket, registerBasketCourses, cancelEnrollment, clearCourseBasket, saveDraftGrade, advanceTerm, correctGrade } from "./planner-repository.js";
+import { gradeValues, type CorrectionGrade } from "../src/types/planners.js";
 
 const devServerUrl = "http://127.0.0.1:3000"
 
@@ -43,7 +43,15 @@ const requireEnrollmentId = (enrollmentId: unknown): number => {
   return enrollmentId;
 };
 
+const requireCorrectionGrade = (grade: unknown): CorrectionGrade => {
+  const validGrade = gradeValues.find((value) => value === grade);
 
+  if (validGrade === undefined || validGrade === "F") {
+    throw new Error("訂正する評価は S・A・B・C・N から選んでください。");
+  }
+
+  return validGrade;
+};
 
 const createWindow = (): void => {
   mainWindow = new BrowserWindow({
@@ -159,6 +167,30 @@ if (!hasLock) {
       assertTrustedSender(event);
       advanceTerm();
     });
+
+    ipcMain.handle(
+      "enrollment:correct-grade",
+      (
+        event,
+        enrollmentId: unknown,
+        previousGrade: unknown,
+        correctedGrade: unknown,
+        reason: unknown,
+      ) => {
+        assertTrustedSender(event);
+
+        if (typeof reason !== "string") {
+          throw new Error("訂正理由を入力してください。");
+        }
+
+        correctGrade(
+          requireEnrollmentId(enrollmentId),
+          requireCorrectionGrade(previousGrade),
+          requireCorrectionGrade(correctedGrade),
+          reason,
+        );
+      },
+    );
 
     createWindow();
 

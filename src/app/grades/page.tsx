@@ -1,7 +1,10 @@
 "use client";
 
 import { usePlanner } from "@/components/PlannerProvider";
-import { gradeValues, type Grade } from "@/types/planners";
+import { gradeValues, type AcquiredEnrollment, type Grade, type FailedEnrollment } from "@/types/planners";
+import { calculateGpa } from "@/lib/gpa";
+import { useState } from "react";
+import GradeCorrectionDialog from "@/components/GradeCorrectionDialog";
 
 const gradeDescriptions: Record<Grade, string> = {
   S: "90-100",
@@ -12,14 +15,49 @@ const gradeDescriptions: Record<Grade, string> = {
   F: "不可",
 };
 
+const formatAcquiredTerm = (enrollment: AcquiredEnrollment): string => {
+  const { sourceType, yearLevel, quarter } = enrollment;
+
+  if (sourceType === "qualification") {
+    return "認定資格";
+  }
+
+  if (yearLevel === null || quarter === null) {
+    return "取得時期未登録";
+  }
+
+  return `${yearLevel}年次 Q${quarter}`;
+}
+
+const formatFailedTerm = (enrollment: FailedEnrollment): string => {
+  const { yearLevel, quarter } = enrollment;
+
+  if (yearLevel === null || quarter === null) {
+    return "履修時期未登録";
+  }
+
+  return `${yearLevel}年次 Q${quarter}`;
+}
+
 export default function GradesPage() {
   const { snapshot, isLoading, error, isSaving, actionError, cancelEnrollment, saveDraftGrade, advanceTerm } = usePlanner();
+  const [correctionTarget, setCorrectionTarget] =
+    useState<AcquiredEnrollment | null>(null);
   const currentTerm = snapshot?.currentTerm;
   const enrollments = snapshot?.currentEnrollments ?? [];
   const totalUnits = enrollments.reduce(
     (total, enrollment) => total + enrollment.units,
     0,
   );
+
+  const acquiredEnrollments = snapshot?.acquiredEnrollments ?? [];
+  const acquiredUnits = acquiredEnrollments.reduce(
+    (total, enrollment) => total + enrollment.units,
+    0,
+  );
+  const gpa = calculateGpa(snapshot?.gpaEntries ?? []);
+  const failedEnrollments = snapshot?.failedEnrollments ?? [];
+  const gradeCorrections = snapshot?.gradeCorrections ?? [];
 
   const handleAdvanceTerm = (): void => {
     if (!currentTerm || isSaving || currentTerm.closedAt !== null) {
@@ -52,14 +90,20 @@ export default function GradesPage() {
           <div className="grades-eyebrow">成績管理</div>
           <h1>履修中の成績</h1>
         </div>
-        <button
-          type="button"
-          className="term-update-button"
-          disabled={!currentTerm || currentTerm.closedAt !== null || isSaving}
-          onClick={handleAdvanceTerm}
-        >
-          学期を更新
-        </button>
+        <div className="grades-actions">
+          <button
+            type="button"
+            className="term-update-button"
+            disabled={!currentTerm || currentTerm.closedAt !== null || isSaving}
+            onClick={handleAdvanceTerm}
+          >
+            学期を更新
+          </button>
+          <div className="gpa-display">
+            <span>GPA</span>
+            <strong>{gpa === null ? "—" : gpa.toFixed(2)}</strong>
+          </div>
+        </div>
       </header>
 
       {isLoading && <p role="status">履修データを読み込んでいます。</p>}
@@ -145,6 +189,137 @@ export default function GradesPage() {
             </div>
           )}
         </section>
+      )}
+
+      {snapshot && (
+        <details className="grades-panel acquired-panel">
+          <summary className="acquired-summary">
+            <span>
+              <strong>取得済み</strong>{" "}
+              <span className="grades-count">
+                {acquiredEnrollments.length}科目 / {acquiredUnits}単位
+              </span>
+            </span>
+            <span className="acquired-chevron" aria-hidden="true">▼</span>
+          </summary>
+
+          <p className="acquired-description">
+            確定した成績だけがここに表示されます。
+          </p>
+          {acquiredEnrollments.length > 0 ? (
+            <ul className="acquired-list">
+              {acquiredEnrollments.map((enrollment) => (
+                <li key={enrollment.id}>
+                  <span>
+                    {enrollment.courseName}
+                    <small className="acquired-term">
+                      {formatAcquiredTerm(enrollment)}
+                    </small>
+                  </span>
+                  <span className="acquired-values">
+                    <span className="unit-pill">{enrollment.grade}</span>
+                    <span className="unit-pill acquired-units">
+                      {enrollment.units}単位
+                    </span>
+
+                    {enrollment.sourceType === "course" && (
+                      <button
+                        type="button"
+                        className="grade-correction-button"
+                        disabled={isSaving}
+                        onClick={() => setCorrectionTarget(enrollment)}
+                      >
+                        成績を訂正
+                      </button>
+                    )}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="grades-empty">まだ確定した取得科目はありません。</p>
+          )}
+        </details>
+      )}
+
+
+      {failedEnrollments.length > 0 && (
+        <details className="grades-panel acquired-panel">
+          <summary className="acquired-summary">
+            <span>
+              <strong>F評価の履歴</strong>{" "}
+              <span className="grades-count">{failedEnrollments.length}件</span>
+            </span>
+            <span className="acquired-chevron" aria-hidden="true">▼</span>
+          </summary>
+
+          <p className="acquired-description">
+            Fは取得0単位で、履修単位数はGPAの分母に含まれます。
+          </p>
+
+          <ul className="acquired-list">
+            {failedEnrollments.map((enrollment) => (
+              <li key={enrollment.id}>
+                <span>
+                  {enrollment.courseName}
+                  <small className="acquired-term">
+                    {formatFailedTerm(enrollment)}･第{enrollment.attemptNumber}回
+                  </small>
+                </span>
+                <span className="acquired-values">
+                  <span className="unit-pill">{enrollment.grade}</span>
+                  <span className="unit-pill acquired-units">
+                    {enrollment.units}単位
+                  </span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+
+      {gradeCorrections.length > 0 && (
+        <details className="grades-panel acquired-panel">
+          <summary className="acquired-summary">
+            <span>
+              <strong>成績訂正履歴</strong>{" "}
+              <span className="grades-count">{gradeCorrections.length}件</span>
+            </span>
+            <span className="acquired-chevron" aria-hidden="true">▼</span>
+          </summary>
+
+          <ul className="acquired-list">
+            {gradeCorrections.map((correction) => (
+              <li key={correction.id}>
+                <span>
+                  {correction.courseName}
+                  <small className="acquired-term">
+                    {correction.yearLevel === null || correction.quarter === null
+                      ? "取得時期未登録"
+                      : `${correction.yearLevel}年次 Q${correction.quarter}`}
+                    {"・"}
+                    {new Date(correction.correctedAt).toLocaleDateString("ja-JP")}
+                  </small>
+                  <small className="acquired-term correction-reason">
+                    訂正理由 {correction.reason}
+                  </small>
+                </span>
+                <span className="acquired-values">
+                  <span className="unit-pill">
+                    {correction.previousGrade} → {correction.correctedGrade}
+                  </span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+
+      {correctionTarget && (
+        <GradeCorrectionDialog
+          target={correctionTarget}
+          onClose={() => setCorrectionTarget(null)}
+        />
       )}
     </main>
   );

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { createTables, SCHEMA_VERSION } from "./schema.js";
 import { validateSchema } from "./schema-validation.js";
 import { seedInitialData } from "./seed-data.js";
+import { repairCourseNameTypo } from "./data-repairs.js";
 
 let database: Database.Database | null = null;
 
@@ -66,6 +67,7 @@ export const openDatabase = (): void => {
     initializeSchema();
 
     seedInitialData(connection);
+     repairCourseNameTypo(connection);
 
     database = connection;
 

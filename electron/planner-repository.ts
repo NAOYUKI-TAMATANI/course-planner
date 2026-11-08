@@ -1,5 +1,5 @@
 import type { Course } from "../src/types/course.js";
-import type { CurrentEnrollment, PlannerSnapshot, Term, Grade } from "../src/types/planners.js";
+import type { CurrentEnrollment, PlannerSnapshot, Term, Grade, AcquiredEnrollment, GpaEntry, FailedEnrollment, CorrectionGrade, GradeCorrection } from "../src/types/planners.js";
 import { getDatabase } from "./database.js";
 
 export const readPlannerSnapshot = (): PlannerSnapshot => {
@@ -65,11 +65,86 @@ export const readPlannerSnapshot = (): PlannerSnapshot => {
       `)
     .all(currentTerm.id);
 
+  const acquiredEnrollments = connection
+    .prepare<[], AcquiredEnrollment>(`
+        SELECT 
+          e.id,
+          e.course_id AS courseId,
+          e.course_name_snapshot AS courseName,
+          e.units_snapshot AS units,
+          e.grade,
+          e.source_type AS sourceType,
+          t.year_level AS yearLevel,
+          t.quarter
+        FROM enrollments AS e
+        LEFT JOIN terms AS t ON t.id = e.term_id
+        WHERE e.status = 'acquired'
+        ORDER BY
+          t.term_no DESC NULLS LAST,
+          CASE WHEN t.id IS NULL THEN e.id END ASC,
+          e.confirmed_at DESC,
+          e.id DESC
+      `)
+    .all();
+
+  if (currentTerm === undefined) {
+    throw new Error("現在の学期が設定されていません。");
+  }
+
+  const gpaEntries = connection
+    .prepare<[], GpaEntry>(`
+        SELECT grade, units_snapshot AS units
+        FROM enrollments
+        WHERE status IN ('acquired', 'failed')
+      `)
+    .all();
+
+  const failedEnrollments = connection
+    .prepare<[], FailedEnrollment>(`
+        SELECT 
+          e.id,
+          e.course_id AS courseId,
+          e.course_name_snapshot AS courseName,
+          e.units_snapshot AS units,
+          e.grade,
+          e.attempt_number AS attemptNumber,
+          t.year_level AS yearLevel,
+          t.quarter
+        FROM enrollments AS e
+        LEFT JOIN terms AS t ON t.id = e.term_id
+        WHERE e.status = 'failed'
+        ORDER BY t.term_no DESC NULLS LAST, e.confirmed_at DESC, e.id DESC
+      `)
+    .all();
+
+      const gradeCorrections = connection
+    .prepare<[], GradeCorrection>(`
+        SELECT 
+          c.id,
+          c.enrollment_id AS enrollmentId,
+          e.course_name_snapshot AS courseName,
+          c.previous_grade AS previousGrade,
+          c.corrected_grade AS correctedGrade,
+          c.reason,
+          c.corrected_at AS correctedAt,
+          t.year_level AS yearLevel,
+          t.quarter
+        FROM grade_corrections AS c
+        JOIN enrollments AS e ON e.id = c.enrollment_id
+        LEFT JOIN terms AS t ON t.id = e.term_id
+        ORDER BY c.corrected_at DESC, c.id DESC
+      `)
+    .all();
+
   return {
     catalog,
     currentTerm,
     basketCourseIds,
     currentEnrollments,
+    acquiredEnrollments,
+    gpaEntries,
+    failedEnrollments,
+    gradeCorrections
   };
 };
 
@@ -276,4 +351,39 @@ export const advanceTerm = (): void => {
   });
 
   advance.immediate();
+};
+
+
+export const correctGrade = (
+  enrollmentId: number,
+  previousGrade: CorrectionGrade,
+  correctedGrade: CorrectionGrade,
+  reason: string,
+): void => {
+  const trimmedReason = reason.trim();
+
+  if (previousGrade === correctedGrade) {
+    throw new Error("現在と異なる評価を選んでください。");
+  }
+
+  if (trimmedReason.length === 0 || trimmedReason.length > 500) {
+    throw new Error("訂正理由を1～500文字で入力してください。");
+  }
+
+  const connection = getDatabase();
+
+  connection
+    .prepare<[number, CorrectionGrade, CorrectionGrade, string, string]>(`
+        INSERT INTO grade_corrections (
+          enrollment_id, previous_grade, corrected_grade, reason, corrected_at
+        )
+        VALUES (?, ?, ?, ?, ?)
+    `)
+    .run(
+      enrollmentId,
+      previousGrade,
+      correctedGrade,
+      trimmedReason,
+      new Date().toISOString(),
+    );
 };

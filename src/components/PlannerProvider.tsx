@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import type { Grade, PlannerSnapshot } from "@/types/planners";
+import type { CorrectionGrade, Grade, PlannerSnapshot } from "@/types/planners";
 import type { CoursePlannerApi } from "@/types/desktop-api";
 
 type PlannerState = {
@@ -19,6 +19,13 @@ type PlannerContextValue = PlannerState & {
   cancelEnrollment: (enrollmentId: number) => Promise<void>;
   saveDraftGrade: (enrollmentId: number, grade: Grade) => Promise<void>;
   advanceTerm: () => Promise<void>;
+  correctGrade: (
+    enrollmentId: number,
+    previousGrade: CorrectionGrade,
+    correctedGrade: CorrectionGrade,
+    reason: string,
+    onSuccess: () => void,
+  ) => Promise<void>;
 };
 
 type PlannerProviderProps = {
@@ -82,6 +89,7 @@ export const PlannerProvider = ({ children }: PlannerProviderProps) => {
 
   const runPlannerAction = async (
     action: (api: CoursePlannerApi, snapshot: PlannerSnapshot) => Promise<unknown>,
+    onSuccess?: () => void,
   ): Promise<void> => {
     const api = window.coursePlanner;
     const snapshot = state.snapshot;
@@ -102,6 +110,7 @@ export const PlannerProvider = ({ children }: PlannerProviderProps) => {
         isLoading: false,
         error: null,
       });
+      onSuccess?.();
     } catch (cause) {
       console.error("履修データの操作に失敗しました", cause);
       setActionError("変更を反映できませんでした・画面を再読み込みして状態を確認してください。");
@@ -134,9 +143,21 @@ export const PlannerProvider = ({ children }: PlannerProviderProps) => {
   const advanceTerm = (): Promise<void> =>
     runPlannerAction((api) => api.advanceTerm());
 
+  const correctGrade = (
+    enrollmentId: number,
+    previousGrade: CorrectionGrade,
+    correctedGrade: CorrectionGrade,
+    reason: string,
+    onSuccess: () => void,
+  ): Promise<void> =>
+    runPlannerAction(
+      (api) => api.correctGrade(enrollmentId, previousGrade, correctedGrade, reason),
+      onSuccess,
+    );
+
   return (
     <PlannerContext.Provider
-      value={{ ...state, isSaving, actionError, toggleBasketCourse, submitBasket, cancelEnrollment, clearBasket, saveDraftGrade, advanceTerm }}>
+      value={{ ...state, isSaving, actionError, toggleBasketCourse, submitBasket, cancelEnrollment, clearBasket, saveDraftGrade, advanceTerm, correctGrade }}>
       {children}
     </PlannerContext.Provider>
   );
