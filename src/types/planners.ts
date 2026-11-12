@@ -1,4 +1,4 @@
-import type { Course } from "./course.js";
+import type { Course, CourseOffering, CoursePrerequisite } from "./course.js";
 
 export type Term = {
   id: number;
@@ -61,6 +61,8 @@ export type GradeCorrection = {
 
 export type PlannerSnapshot = {
   catalog: Course[];
+  courseOfferings: CourseOffering[];
+  coursePrerequisites: CoursePrerequisite[];
   currentTerm: Term;
   basketCourseIds: string[];
   currentEnrollments: CurrentEnrollment[];

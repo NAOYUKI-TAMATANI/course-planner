@@ -18,7 +18,9 @@ type PlannerContextValue = PlannerState & {
   clearBasket: () => Promise<void>;
   cancelEnrollment: (enrollmentId: number) => Promise<void>;
   saveDraftGrade: (enrollmentId: number, grade: Grade) => Promise<void>;
-  advanceTerm: () => Promise<void>;
+  advanceTerm: (
+    onSuccess: (removedCourseNames: string[]) => void,
+  ) => Promise<void>;
   correctGrade: (
     enrollmentId: number,
     previousGrade: CorrectionGrade,
@@ -87,9 +89,9 @@ export const PlannerProvider = ({ children }: PlannerProviderProps) => {
     };
   }, []);
 
-  const runPlannerAction = async (
-    action: (api: CoursePlannerApi, snapshot: PlannerSnapshot) => Promise<unknown>,
-    onSuccess?: () => void,
+  const runPlannerAction = async <Result,>(
+    action: (api: CoursePlannerApi, snapshot: PlannerSnapshot) => Promise<Result>,
+    onSuccess?: (Result: Result) => void,
   ): Promise<void> => {
     const api = window.coursePlanner;
     const snapshot = state.snapshot;
@@ -102,7 +104,7 @@ export const PlannerProvider = ({ children }: PlannerProviderProps) => {
     setActionError(null);
 
     try {
-      await action(api, snapshot);
+      const result = await action(api, snapshot);
       const upDatedSnapshot = await api.getSnapshot();
 
       setState({
@@ -110,7 +112,7 @@ export const PlannerProvider = ({ children }: PlannerProviderProps) => {
         isLoading: false,
         error: null,
       });
-      onSuccess?.();
+      onSuccess?.(result);
     } catch (cause) {
       console.error("履修データの操作に失敗しました", cause);
       setActionError("変更を反映できませんでした・画面を再読み込みして状態を確認してください。");
@@ -140,8 +142,10 @@ export const PlannerProvider = ({ children }: PlannerProviderProps) => {
   const saveDraftGrade = (enrollmentId: number, grade: Grade): Promise<void> =>
     runPlannerAction((api) => api.saveDraftGrade(enrollmentId, grade));
 
-  const advanceTerm = (): Promise<void> =>
-    runPlannerAction((api) => api.advanceTerm());
+  const advanceTerm = (
+    onSuccess: (removedCourseNames: string[]) => void,
+  ): Promise<void> =>
+    runPlannerAction((api) => api.advanceTerm(), onSuccess);
 
   const correctGrade = (
     enrollmentId: number,

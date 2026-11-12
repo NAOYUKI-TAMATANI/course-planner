@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { usePlanner } from "@/components/PlannerProvider";
+import { getCourseRestriction } from "@/lib/course-eligibility";
 
 const categoryFilters = [
   "すべて",
@@ -35,8 +36,14 @@ export default function RegistrationPage() {
   const [searchText, setSearchText] = useState("");
 
   const normalizedSearch = searchText.trim().toLowerCase();
+  const eligibleCourses =
+    snapshot === null
+      ? []
+      : catalog.filter(
+        (course) => getCourseRestriction(course.id, snapshot) === null,
+      );
 
-  const filteredCourses = catalog.filter(
+  const filteredCourses = eligibleCourses.filter(
     (course) => {
       const matchesYear =
         selectedYear === "all" ||

@@ -3,7 +3,7 @@
 import { usePlanner } from "@/components/PlannerProvider";
 import { gradeValues, type AcquiredEnrollment, type Grade, type FailedEnrollment } from "@/types/planners";
 import { calculateGpa } from "@/lib/gpa";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import GradeCorrectionDialog from "@/components/GradeCorrectionDialog";
 
 const gradeDescriptions: Record<Grade, string> = {
@@ -43,6 +43,21 @@ export default function GradesPage() {
   const { snapshot, isLoading, error, isSaving, actionError, cancelEnrollment, saveDraftGrade, advanceTerm } = usePlanner();
   const [correctionTarget, setCorrectionTarget] =
     useState<AcquiredEnrollment | null>(null);
+  const [removedCourseNames, setRemovedCourseNames] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (removedCourseNames.length === 0) {
+      return;
+    }
+
+    const courseList = removedCourseNames
+      .map((courseName) => `・${courseName}`)
+      .join("\n");
+
+    window.alert(
+      `学期を更新しました。\n\n履修カゴから外した科目 (${removedCourseNames.length}件) \n${courseList}`,
+    );
+  }, [removedCourseNames]);
   const currentTerm = snapshot?.currentTerm;
   const enrollments = snapshot?.currentEnrollments ?? [];
   const totalUnits = enrollments.reduce(
@@ -79,7 +94,8 @@ export default function GradesPage() {
       `${enrollments.length}科目の成績を確定します。よろしいですか？`;
 
     if (window.confirm(message)) {
-      void advanceTerm();
+      setRemovedCourseNames([]);
+      void advanceTerm(setRemovedCourseNames);
     }
   };
 
@@ -109,6 +125,11 @@ export default function GradesPage() {
       {isLoading && <p role="status">履修データを読み込んでいます。</p>}
       {error && <p role="alert">{error}</p>}
       {actionError && <p role="alert">{actionError}</p>}
+      {removedCourseNames.length > 0 && (
+        <p role="status">
+          学期更新に伴い、{removedCourseNames.join("、")}を履修かごから外しました。
+        </p>
+      )}
 
       {snapshot && (
         <section className="grades-panel" aria-labelledby="enrolled-title">

@@ -165,7 +165,7 @@ if (!hasLock) {
 
     ipcMain.handle("term:advance", (event) => {
       assertTrustedSender(event);
-      advanceTerm();
+      return advanceTerm();
     });
 
     ipcMain.handle(

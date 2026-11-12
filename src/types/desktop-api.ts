@@ -10,7 +10,7 @@ export type CoursePlannerApi = {
   readonly registerBasket: () => Promise<number>;
   readonly cancelEnrollment: (enrollmentId: number) => Promise<void>;
   readonly saveDraftGrade: (enrollmentId: number, grade: Grade) => Promise<void>;
-  readonly advanceTerm: () => Promise<void>;
+  readonly advanceTerm: () => Promise<string[]>;
   readonly correctGrade: (
     enrollmentId: number,
     previousGrade: CorrectionGrade,

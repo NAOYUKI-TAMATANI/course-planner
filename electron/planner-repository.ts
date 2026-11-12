@@ -1,6 +1,7 @@
-import type { Course } from "../src/types/course.js";
+import type { Course, CourseOffering, CoursePrerequisite } from "../src/types/course.js";
 import type { CurrentEnrollment, PlannerSnapshot, Term, Grade, AcquiredEnrollment, GpaEntry, FailedEnrollment, CorrectionGrade, GradeCorrection } from "../src/types/planners.js";
 import { getDatabase } from "./database.js";
+import { getCourseRestriction } from "../src/lib/course-eligibility.js";
 
 export const readPlannerSnapshot = (): PlannerSnapshot => {
   const connection = getDatabase();
@@ -38,6 +39,27 @@ export const readPlannerSnapshot = (): PlannerSnapshot => {
         FROM courses
         WHERE active = 1
         ORDER BY id
+      `)
+    .all();
+
+  const courseOfferings = connection
+    .prepare<[], CourseOffering>(`
+        SELECT o.course_id AS courseId, o.quarter
+        FROM course_offerings AS o
+        JOIN courses AS c ON c.id = o.course_id
+        WHERE c.active = 1 AND c.offerings_confirmed = 1
+        ORDER BY o.course_id, o.quarter
+      `)
+    .all();
+
+  const coursePrerequisites = connection
+    .prepare<[], CoursePrerequisite>(`
+        SELECT 
+          course_id AS courseId,
+          prerequisite_id AS prerequisiteId,
+          group_no AS groupNo
+        FROM course_prerequisites
+        ORDER BY course_id, group_no, prerequisite_id
       `)
     .all();
 
@@ -117,7 +139,7 @@ export const readPlannerSnapshot = (): PlannerSnapshot => {
       `)
     .all();
 
-      const gradeCorrections = connection
+  const gradeCorrections = connection
     .prepare<[], GradeCorrection>(`
         SELECT 
           c.id,
@@ -144,32 +166,51 @@ export const readPlannerSnapshot = (): PlannerSnapshot => {
     acquiredEnrollments,
     gpaEntries,
     failedEnrollments,
-    gradeCorrections
+    gradeCorrections,
+    courseOfferings,
+    coursePrerequisites,
   };
+};
+
+const assertCourseCanBeRegistered = (
+  courseId: string,
+  snapshot: PlannerSnapshot,
+): void => {
+  const restriction = getCourseRestriction(courseId, snapshot);
+
+  if (restriction !== null) {
+    const courseName =
+      snapshot.catalog.find((course) => course.id === courseId)?.name ??
+      courseId;
+
+    throw new Error(`${courseName}:${restriction}`);
+  }
+
+  const isRegistered = snapshot.currentEnrollments.some(
+    (enrollment) => enrollment.courseId === courseId,
+  );
+
+  if (isRegistered) {
+    throw new Error("すでに履修登録済みの科目です。");
+  }
 };
 
 export const addCourseToBasket = (courseId: string): void => {
   const connection = getDatabase();
 
-  const course = connection
-    .prepare<[string], { id: string }>(`
-        SELECT id
-        FROM courses
-        WHERE id = ? AND active = 1
+  const add = connection.transaction(() => {
+    const snapshot = readPlannerSnapshot();
+    assertCourseCanBeRegistered(courseId, snapshot);
+
+    connection
+      .prepare<[string, string]>(`
+          INSERT INTO course_basket (course_id, added_at)
+          VALUES (?, ?)
+          ON CONFLICT(course_id) DO NOTHING
       `)
-    .get(courseId);
-
-  if (course === undefined) {
-    throw new Error("かごに追加できる科目が見つかりません。");
-  }
-
-  connection
-    .prepare<[string, string]>(`
-        INSERT INTO course_basket (course_id, added_at)
-        VALUES (?, ?)
-        ON CONFLICT(course_id) DO NOTHING
-    `)
-    .run(courseId, new Date().toISOString());
+      .run(courseId, new Date().toISOString());
+  });
+  add.immediate();
 };
 
 export const removeCourseFromBasket = (courseId: string): void => {
@@ -192,7 +233,8 @@ export const registerBasketCourses = (): number => {
   const connection = getDatabase();
 
   const register = connection.transaction(() => {
-    const { currentTerm, basketCourseIds } = readPlannerSnapshot();
+    const snapshot = readPlannerSnapshot();
+    const { currentTerm, basketCourseIds } = snapshot;
 
     if (currentTerm.closedAt !== null) {
       throw new Error("現在の学期は締め切られています。");
@@ -200,6 +242,10 @@ export const registerBasketCourses = (): number => {
 
     if (basketCourseIds.length === 0) {
       throw new Error("履修カゴに科目を追加してください。");
+    }
+
+    for (const courseId of basketCourseIds) {
+      assertCourseCanBeRegistered(courseId, snapshot);
     }
 
     const result = connection
@@ -289,7 +335,7 @@ export const saveDraftGrade = (enrollmentId: number, grade: Grade): void => {
   }
 };
 
-export const advanceTerm = (): void => {
+export const advanceTerm = (): string[] => {
   const connection = getDatabase();
 
   const advance = connection.transaction(() => {
@@ -348,9 +394,29 @@ export const advanceTerm = (): void => {
         .prepare<[number]>("UPDATE student_settings SET current_term_id = ? WHERE id = 1")
         .run(schedule.nextTermId);
     }
+
+    const updatedSnapshot = readPlannerSnapshot();
+    const removedCourseNames: string[] = [];
+    const readCourseName = connection.prepare<[string], { name: string }>(
+      "SELECT name FROM courses WHERE id = ?",
+    );
+
+    for (const courseId of updatedSnapshot.basketCourseIds) {
+      const restriction = getCourseRestriction(courseId, updatedSnapshot);
+
+      if (restriction === null) {
+        continue;
+      }
+
+      const courseName = readCourseName.get(courseId)?.name ?? courseId;
+      removeCourseFromBasket(courseId);
+      removedCourseNames.push(courseName);
+    }
+
+    return removedCourseNames;
   });
 
-  advance.immediate();
+  return advance.immediate();
 };
 
 
