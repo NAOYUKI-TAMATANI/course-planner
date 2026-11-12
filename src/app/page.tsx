@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { usePlanner } from "@/components/PlannerProvider";
 import { getCourseRestriction } from "@/lib/course-eligibility";
+import GraduationProgressPanel from "@/components/GraduationProgressPanel";
 
 const categoryFilters = [
   "すべて",
@@ -64,6 +65,13 @@ export default function RegistrationPage() {
 
   return (
     <main>
+      {snapshot && (
+        <GraduationProgressPanel
+          graduation={snapshot.graduationRequirements}
+          progress={snapshot.graduationProgress}
+          acquiredEnrollments={snapshot.acquiredEnrollments}
+        />
+      )}
       <section className="catalog-panel">
         <div className="catalog-heading">
           <div>

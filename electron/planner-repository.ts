@@ -1,7 +1,66 @@
 import type { Course, CourseOffering, CoursePrerequisite } from "../src/types/course.js";
-import type { CurrentEnrollment, PlannerSnapshot, Term, Grade, AcquiredEnrollment, GpaEntry, FailedEnrollment, CorrectionGrade, GradeCorrection } from "../src/types/planners.js";
+import type {
+  CurrentEnrollment, PlannerSnapshot, Term, Grade, AcquiredEnrollment, GpaEntry, FailedEnrollment, CorrectionGrade, GradeCorrection, GraduationRequirement, GraduationRequirementCourse, GraduationRequirements, GraduationRequirementSet
+} from "../src/types/planners.js";
 import { getDatabase } from "./database.js";
 import { getCourseRestriction } from "../src/lib/course-eligibility.js";
+import { calculateGraduationProgress } from "../src/lib/graduation-progress.js";
+
+const readGraduationRequirements = (): GraduationRequirements => {
+  const connection = getDatabase();
+
+  const requirementSet = connection
+    .prepare<[], GraduationRequirementSet>(`
+        SELECT 
+          rs.id,
+          rs.name,
+          rs.total_units AS totalUnits,
+          rs.provisional
+        FROM student_settings AS s
+        JOIN requirement_sets AS rs ON rs.id = s.requirement_set_id
+        WHERE s.id = 1
+      `)
+    .get();
+
+  if (requirementSet === undefined) {
+    throw new Error("卒業要件版が設定されていません。");
+  }
+
+  const requirements = connection
+    .prepare<[string], GraduationRequirement>(`
+        SELECT 
+          id,
+          rule_key AS ruleKey,
+          major_label AS majorLabel,
+          category_label AS categoryLabel,
+          required_units AS requiredUnits,
+          note,
+          badge,
+          kind,
+          parent_id AS parentId,
+          display_row AS displayRow
+        FROM graduation_requirements
+        WHERE set_id = ?
+        ORDER BY sort_order, id
+      `)
+    .all(requirementSet.id);
+
+  const requirementCourses = connection
+    .prepare<[string], GraduationRequirementCourse>(`
+        SELECT 
+          rc.requirement_id AS requirementId,
+          rc.course_id AS courseId,
+          c.name AS courseName
+        FROM requirement_courses AS rc
+        JOIN graduation_requirements AS r ON r.id = rc.requirement_id
+        JOIN courses AS c ON c.id = rc.course_id
+        WHERE r.set_id = ?
+        ORDER BY r.sort_order, r.id, rc.course_id
+      `)
+    .all(requirementSet.id);
+
+    return { requirementSet, requirements, requirementCourses };
+};
 
 export const readPlannerSnapshot = (): PlannerSnapshot => {
   const connection = getDatabase();
@@ -158,6 +217,8 @@ export const readPlannerSnapshot = (): PlannerSnapshot => {
       `)
     .all();
 
+    const graduationRequirements = readGraduationRequirements();
+
   return {
     catalog,
     currentTerm,
@@ -169,6 +230,11 @@ export const readPlannerSnapshot = (): PlannerSnapshot => {
     gradeCorrections,
     courseOfferings,
     coursePrerequisites,
+    graduationRequirements,
+    graduationProgress: calculateGraduationProgress(
+      graduationRequirements,
+      acquiredEnrollments,
+    ),
   };
 };
 

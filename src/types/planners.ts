@@ -59,7 +59,46 @@ export type GradeCorrection = {
   quarter: number | null;
 };
 
+export type GraduationRequirementSet = {
+  id: string;
+  name: string
+  totalUnits: number;
+  provisional: 0 | 1;
+};
+
+export type GraduationRequirement = {
+  id: string;
+  ruleKey: string
+  majorLabel: string;
+  categoryLabel: string;
+  requiredUnits: number;
+  note: string;
+  badge: string;
+  kind: "total" | "category" | "core" | "field" | "free";
+  parentId: string | null;
+  displayRow: 0 | 1;
+};
+
+export type GraduationRequirementCourse = {
+  requirementId: string;
+  courseId: string
+  courseName: string;
+};
+
+export type GraduationRequirements = {
+  requirementSet: GraduationRequirementSet;
+  requirements: GraduationRequirement[];
+  requirementCourses: GraduationRequirementCourse[];
+};
+
+export type GraduationProgress = {
+  totalEarnedUnits: number;
+  earnedUnitsByRequirementId: Record<string, number>;
+};
+
+
 export type PlannerSnapshot = {
+  graduationRequirements: GraduationRequirements;
   catalog: Course[];
   courseOfferings: CourseOffering[];
   coursePrerequisites: CoursePrerequisite[];
@@ -70,4 +109,6 @@ export type PlannerSnapshot = {
   gpaEntries: GpaEntry[];
   failedEnrollments: FailedEnrollment[];
   gradeCorrections: GradeCorrection[];
+  graduationProgress: GraduationProgress;
 };
+
