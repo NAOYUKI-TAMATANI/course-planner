@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import type { CorrectionGrade, Grade, PlannerSnapshot } from "@/types/planners";
+import type { CorrectionGrade, Grade, PlannerSnapshot, AdvanceTermResult, QualificationDisableResult } from "@/types/planners";
 import type { CoursePlannerApi } from "@/types/desktop-api";
 
 type PlannerState = {
@@ -16,10 +16,18 @@ type PlannerContextValue = PlannerState & {
   toggleBasketCourse: (courseId: string) => Promise<void>;
   submitBasket: () => Promise<void>;
   clearBasket: () => Promise<void>;
-  cancelEnrollment: (enrollmentId: number) => Promise<void>;
+  cancelEnrollment: (
+    enrollmentId: number,
+    onSuccess?: (grantedCourseNames: string[]) => void,
+  ) => Promise<void>;
   saveDraftGrade: (enrollmentId: number, grade: Grade) => Promise<void>;
   advanceTerm: (
-    onSuccess: (removedCourseNames: string[]) => void,
+    onSuccess: (result: AdvanceTermResult) => void,
+  ) => Promise<void>;
+  setQualificationEnabled: (
+    sourceId: string,
+    enabled: boolean,
+    onSuccess: (result: string[] | QualificationDisableResult) => void,
   ) => Promise<void>;
   correctGrade: (
     enrollmentId: number,
@@ -92,6 +100,7 @@ export const PlannerProvider = ({ children }: PlannerProviderProps) => {
   const runPlannerAction = async <Result,>(
     action: (api: CoursePlannerApi, snapshot: PlannerSnapshot) => Promise<Result>,
     onSuccess?: (Result: Result) => void,
+    getErrorMessage?: (cause: unknown) => string,
   ): Promise<void> => {
     const api = window.coursePlanner;
     const snapshot = state.snapshot;
@@ -115,7 +124,10 @@ export const PlannerProvider = ({ children }: PlannerProviderProps) => {
       onSuccess?.(result);
     } catch (cause) {
       console.error("履修データの操作に失敗しました", cause);
-      setActionError("変更を反映できませんでした・画面を再読み込みして状態を確認してください。");
+      setActionError(
+        getErrorMessage?.(cause) ??
+        "変更を反映できませんでした・画面を再読み込みして状態を確認してください。",
+      );
     } finally {
       setIsSaving(false);
     }
@@ -136,16 +148,40 @@ export const PlannerProvider = ({ children }: PlannerProviderProps) => {
   const clearBasket = (): Promise<void> =>
     runPlannerAction((api) => api.clearBasket());
 
-  const cancelEnrollment = (enrollmentId: number): Promise<void> =>
-    runPlannerAction((api) => api.cancelEnrollment(enrollmentId));
+  const cancelEnrollment = (
+    enrollmentId: number,
+    onSuccess?: (grantedCourseNames: string[]) => void,
+  ): Promise<void> =>
+    runPlannerAction((api) => api.cancelEnrollment(enrollmentId), onSuccess);
 
   const saveDraftGrade = (enrollmentId: number, grade: Grade): Promise<void> =>
     runPlannerAction((api) => api.saveDraftGrade(enrollmentId, grade));
 
   const advanceTerm = (
-    onSuccess: (removedCourseNames: string[]) => void,
+    onSuccess: (result: AdvanceTermResult) => void,
   ): Promise<void> =>
     runPlannerAction((api) => api.advanceTerm(), onSuccess);
+
+  const setQualificationEnabled: PlannerContextValue["setQualificationEnabled"] = (
+    sourceId,
+    enabled,
+    onSuccess,
+  ) =>
+    runPlannerAction(
+      async (api) => enabled
+        ? api.enableQualification(sourceId)
+        : api.disableQualification(sourceId),
+      onSuccess,
+      (cause) => {
+        if (cause instanceof Error) {
+          return cause.message.replace(
+            /^Error invoking remote method '[^']+': (Error: )?/,
+            "",
+          );
+        }
+        return "資格認定の設定を変更できませんでした。";
+      },
+    );
 
   const correctGrade = (
     enrollmentId: number,
@@ -161,7 +197,7 @@ export const PlannerProvider = ({ children }: PlannerProviderProps) => {
 
   return (
     <PlannerContext.Provider
-      value={{ ...state, isSaving, actionError, toggleBasketCourse, submitBasket, cancelEnrollment, clearBasket, saveDraftGrade, advanceTerm, correctGrade }}>
+      value={{ ...state, isSaving, actionError, toggleBasketCourse, submitBasket, cancelEnrollment, clearBasket, saveDraftGrade, advanceTerm, correctGrade, setQualificationEnabled }}>
       {children}
     </PlannerContext.Provider>
   );

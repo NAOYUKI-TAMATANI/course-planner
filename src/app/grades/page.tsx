@@ -1,7 +1,7 @@
 "use client";
 
 import { usePlanner } from "@/components/PlannerProvider";
-import { gradeValues, type AcquiredEnrollment, type Grade, type FailedEnrollment } from "@/types/planners";
+import { gradeValues, type AcquiredEnrollment, type Grade, type FailedEnrollment, type AdvanceTermResult } from "@/types/planners";
 import { calculateGpa } from "@/lib/gpa";
 import { useEffect, useState } from "react";
 import GradeCorrectionDialog from "@/components/GradeCorrectionDialog";
@@ -43,21 +43,32 @@ export default function GradesPage() {
   const { snapshot, isLoading, error, isSaving, actionError, cancelEnrollment, saveDraftGrade, advanceTerm } = usePlanner();
   const [correctionTarget, setCorrectionTarget] =
     useState<AcquiredEnrollment | null>(null);
-  const [removedCourseNames, setRemovedCourseNames] = useState<string[]>([]);
+  const [termUpdateResult, setTermUpdateResult] =
+    useState<AdvanceTermResult | null>(null);
+  const removedCourseNames = termUpdateResult?.removedCourseNames ?? [];
 
   useEffect(() => {
-    if (removedCourseNames.length === 0) {
+    if (termUpdateResult === null) {
       return;
     }
 
-    const courseList = removedCourseNames
-      .map((courseName) => `・${courseName}`)
-      .join("\n");
+    const { removedCourseNames, grantedCourseNames } = termUpdateResult;
+    const messages = ["学期を更新しました。"];
 
-    window.alert(
-      `学期を更新しました。\n\n履修カゴから外した科目 (${removedCourseNames.length}件) \n${courseList}`,
-    );
-  }, [removedCourseNames]);
+    if (removedCourseNames.length > 0) {
+      const courseList = removedCourseNames.map((name) => `・${name}`).join("\n");
+      messages.push(`履修カゴから外した科目\n${courseList}`);
+    }
+
+    if (grantedCourseNames.length > 0) {
+      const courseList = grantedCourseNames.map((name) => `・${name}`).join("\n");
+      messages.push(`あらたにN認定した科目\n${courseList}`);
+    }
+
+    if (messages.length > 1) {
+      window.alert(messages.join("\n\n"));
+    }
+  }, [termUpdateResult]);
   const currentTerm = snapshot?.currentTerm;
   const enrollments = snapshot?.currentEnrollments ?? [];
   const totalUnits = enrollments.reduce(
@@ -73,6 +84,7 @@ export default function GradesPage() {
   const gpa = calculateGpa(snapshot?.gpaEntries ?? []);
   const failedEnrollments = snapshot?.failedEnrollments ?? [];
   const gradeCorrections = snapshot?.gradeCorrections ?? [];
+  const qualificationRevocations = snapshot?.qualificationRevocations ?? [];
 
   const handleAdvanceTerm = (): void => {
     if (!currentTerm || isSaving || currentTerm.closedAt !== null) {
@@ -94,8 +106,8 @@ export default function GradesPage() {
       `${enrollments.length}科目の成績を確定します。よろしいですか？`;
 
     if (window.confirm(message)) {
-      setRemovedCourseNames([]);
-      void advanceTerm(setRemovedCourseNames);
+      setTermUpdateResult(null);
+      void advanceTerm(setTermUpdateResult);
     }
   };
 
@@ -197,7 +209,14 @@ export default function GradesPage() {
                     disabled={isSaving}
                     onClick={() => {
                       if (window.confirm(`${enrollment.courseName}を履修中から外しますか？`)) {
-                        void cancelEnrollment(enrollment.id);
+                        void cancelEnrollment(enrollment.id, (grantedCourseNames) => {
+                          if (grantedCourseNames.length > 0) {
+                            const courseList = grantedCourseNames
+                              .map((name) => `・${name}`)
+                              .join("\n");
+                            window.alert(`新たにN認定した科目\n${courseList}`);
+                          }
+                        });
                       }
                     }}
                   >
@@ -263,7 +282,6 @@ export default function GradesPage() {
         </details>
       )}
 
-
       {failedEnrollments.length > 0 && (
         <details className="grades-panel acquired-panel">
           <summary className="acquired-summary">
@@ -293,6 +311,37 @@ export default function GradesPage() {
                     {enrollment.units}単位
                   </span>
                 </span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+
+      {qualificationRevocations.length > 0 && (
+        <details className="grades-panel acquired-panel">
+          <summary className="acquired-summary">
+            <span>
+              <strong>認証取消履歴</strong>{" "}
+              <span className="grades-count">{qualificationRevocations.length}件</span>
+            </span>
+            <span className="acquired-chevron" aria-hidden="true">▼</span>
+          </summary>
+
+          <ul className="acquired-list">
+            {qualificationRevocations.map((entry) => (
+              <li key={entry.id}>
+                <div>
+                  <strong>{entry.courseName}</strong>
+                  <p>{entry.qualificationName}</p>
+                  <p>
+                    認定日 {entry.confirmedAt
+                      ? new Date(entry.confirmedAt).toLocaleDateString("ja-JP")
+                      : "未記録"}
+                    {" / "}
+                    取り消し日 {new Date(entry.revokedAt).toLocaleDateString("ja-JP")}
+                  </p>
+                </div>
+                <span className="unit-pill">N取消</span>
               </li>
             ))}
           </ul>

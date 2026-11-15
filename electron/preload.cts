@@ -5,6 +5,10 @@ const api: CoursePlannerApi = {
   isDesktop: true,
   getPlatform: () => ipcRenderer.invoke("app:get-platform"),
   getSnapshot: () => ipcRenderer.invoke("planner:get-snapshot"),
+  enableQualification: (sourceId) =>
+    ipcRenderer.invoke("qualification:enable", sourceId),
+  disableQualification: (sourceId) =>
+    ipcRenderer.invoke("qualification:disable", sourceId),
   addToBasket: (courseId) => ipcRenderer.invoke("basket:add", courseId),
   removeFromBasket: (courseId) => ipcRenderer.invoke("basket:remove", courseId),
   clearBasket: () => ipcRenderer.invoke("basket:clear"),

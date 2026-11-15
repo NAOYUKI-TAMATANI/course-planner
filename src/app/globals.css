@@ -920,3 +920,36 @@ main p {
   background: #eaf2ed;
   color: #426b56;
 }
+
+.qualification-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--warm);
+  cursor: pointer;
+}
+
+.qualification-toggle span {
+  display: grid;
+  gap: 4px;
+}
+
+.qualification-toggle small {
+  color: var(--muted);
+}
+
+.qualification-toggle input {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  accent-color: var(--green);
+}
+
+p.qualification-message {
+  margin-top: 10px;
+  white-space: pre-line;
+}

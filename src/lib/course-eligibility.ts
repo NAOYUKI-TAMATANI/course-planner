@@ -1,4 +1,26 @@
 import type { PlannerSnapshot } from "../types/planners.js";
+import type { CoursePrerequisite } from "../types/course.js";
+
+export const meetsCoursePrerequisites = (
+  courseId: string,
+  coursePrerequisites: readonly CoursePrerequisite[],
+  acquiredCourseIds: ReadonlySet<string>,
+): boolean => {
+  const prerequisites = coursePrerequisites.filter(
+    (prerequisite) => prerequisite.courseId === courseId,
+  );
+  const groupNumbers = new Set(
+    prerequisites.map((prerequisite) => prerequisite.groupNo),
+  );
+
+  return [...groupNumbers].every((groupNo) =>
+    prerequisites.some(
+      (prerequisite) =>
+        prerequisite.groupNo === groupNo &&
+        acquiredCourseIds.has(prerequisite.prerequisiteId),
+    ),
+  );
+};
 
 export const getCourseRestriction = (
   courseId: string,
@@ -33,33 +55,20 @@ export const getCourseRestriction = (
   const isOffered = snapshot.courseOfferings.some(
     (offering) =>
       offering.courseId === courseId &&
-    offering.quarter === snapshot.currentTerm.quarter,
+      offering.quarter === snapshot.currentTerm.quarter,
   );
 
-    if (!isOffered) {
+  if (!isOffered) {
     return "現在のQで確認済みの開講情報はありません。";
   }
 
-  const prerequisites = snapshot.coursePrerequisites.filter(
-    (prerequisite) => prerequisite.courseId === courseId,
-  );
-
-  const groupNumbers = new Set (
-    prerequisites.map((prerequisite) => prerequisite.groupNo),
-  );
-
-  const meetsPrerequisites = [...groupNumbers].every(
-    (groupNo) =>
-      prerequisites.some(
-        (prerequisite) =>
-          prerequisite.groupNo === groupNo &&
-        acquiredCourseIds.has(prerequisite.prerequisiteId),
-      ),
-  );
-
-      if (!meetsPrerequisites) {
+  if (!meetsCoursePrerequisites(
+    courseId,
+    snapshot.coursePrerequisites,
+    acquiredCourseIds,
+  )) {
     return "前提科目を取得していません。";
   }
 
   return null;
-};  
+};

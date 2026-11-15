@@ -81,7 +81,7 @@ export type GraduationRequirement = {
 
 export type GraduationRequirementCourse = {
   requirementId: string;
-  courseId: string
+  courseId: string;
   courseName: string;
 };
 
@@ -96,6 +96,36 @@ export type GraduationProgress = {
   earnedUnitsByRequirementId: Record<string, number>;
 };
 
+export type QualificationCourse = {
+  courseId: string;
+  courseName: string;
+  units: number;
+};
+
+export type QualificationSetting = {
+  id: string;
+  name: string;
+  enabled: boolean;
+  courses: QualificationCourse[];
+};
+
+export type QualificationDisableResult = {
+  revokedCourseNames: string[];
+  removedBasketCourseNames: string[];
+};
+
+export type AdvanceTermResult = {
+  removedCourseNames: string[];
+  grantedCourseNames: string[];
+};
+
+export type QualificationRevocation = {
+  id: number;
+  courseName: string;
+  qualificationName: string;
+  confirmedAt: string | null;
+  revokedAt: string;
+};
 
 export type PlannerSnapshot = {
   graduationRequirements: GraduationRequirements;
@@ -110,5 +140,7 @@ export type PlannerSnapshot = {
   failedEnrollments: FailedEnrollment[];
   gradeCorrections: GradeCorrection[];
   graduationProgress: GraduationProgress;
+  qualificationSettings: QualificationSetting[];
+  qualificationRevocations: QualificationRevocation[];
 };
 

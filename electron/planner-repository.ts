@@ -1,9 +1,9 @@
 import type { Course, CourseOffering, CoursePrerequisite } from "../src/types/course.js";
 import type {
-  CurrentEnrollment, PlannerSnapshot, Term, Grade, AcquiredEnrollment, GpaEntry, FailedEnrollment, CorrectionGrade, GradeCorrection, GraduationRequirement, GraduationRequirementCourse, GraduationRequirements, GraduationRequirementSet
+  CurrentEnrollment, PlannerSnapshot, Term, Grade, AcquiredEnrollment, GpaEntry, FailedEnrollment, CorrectionGrade, GradeCorrection, GraduationRequirement, GraduationRequirementCourse, GraduationRequirements, GraduationRequirementSet, QualificationCourse, QualificationSetting, QualificationDisableResult, AdvanceTermResult, QualificationRevocation
 } from "../src/types/planners.js";
 import { getDatabase } from "./database.js";
-import { getCourseRestriction } from "../src/lib/course-eligibility.js";
+import { getCourseRestriction, meetsCoursePrerequisites } from "../src/lib/course-eligibility.js";
 import { calculateGraduationProgress } from "../src/lib/graduation-progress.js";
 
 const readGraduationRequirements = (): GraduationRequirements => {
@@ -59,7 +59,38 @@ const readGraduationRequirements = (): GraduationRequirements => {
       `)
     .all(requirementSet.id);
 
-    return { requirementSet, requirements, requirementCourses };
+  return { requirementSet, requirements, requirementCourses };
+};
+
+const readQualificationSettings = (): QualificationSetting[] => {
+  const connection = getDatabase();
+
+  const sources = connection
+    .prepare<[], { id: string; name: string; enabled: 0 | 1 }>(`
+          SELECT id, name, enabled
+          FROM credit_sources
+          WHERE kind = 'qualification'
+          ORDER BY id
+      `)
+    .all();
+
+  const readCourses = connection.prepare<[string], QualificationCourse>(`
+      SELECT 
+        c.id AS courseId, 
+        c.name AS courseName, 
+        c.units
+      FROM credit_source_courses AS sc
+      JOIN courses AS c ON c.id = sc.course_id
+      WHERE sc.source_id = ?
+      ORDER BY c.id
+    `);
+
+  return sources.map((source) => ({
+    id: source.id,
+    name: source.name,
+    enabled: source.enabled === 1,
+    courses: readCourses.all(source.id),
+  }));
 };
 
 export const readPlannerSnapshot = (): PlannerSnapshot => {
@@ -217,7 +248,23 @@ export const readPlannerSnapshot = (): PlannerSnapshot => {
       `)
     .all();
 
-    const graduationRequirements = readGraduationRequirements();
+  const qualificationRevocations = connection
+    .prepare<[], QualificationRevocation>(`
+        SELECT 
+          e.id,
+          e.course_name_snapshot AS courseName,
+          s.name AS qualificationName,
+          e.confirmed_at AS confirmedAt,
+          e.revoked_at AS revokedAt
+        FROM enrollments AS e
+        JOIN credit_sources AS s ON s.id = e.source_id
+        WHERE e.source_type = 'qualification'
+          AND e.status = 'recognition_revoked'
+        ORDER BY e.revoked_at DESC, e.id DESC
+      `)
+    .all();
+
+  const graduationRequirements = readGraduationRequirements();
 
   return {
     catalog,
@@ -230,6 +277,8 @@ export const readPlannerSnapshot = (): PlannerSnapshot => {
     gradeCorrections,
     courseOfferings,
     coursePrerequisites,
+    qualificationSettings: readQualificationSettings(),
+    qualificationRevocations,
     graduationRequirements,
     graduationProgress: calculateGraduationProgress(
       graduationRequirements,
@@ -288,6 +337,155 @@ export const removeCourseFromBasket = (courseId: string): void => {
         WHERE course_id= ?
     `)
     .run(courseId);
+};
+
+const grantEnabledQualificationCredits = (): string[] => {
+  const connection = getDatabase();
+
+  const grant = connection.prepare<{
+    sourceId: string;
+    courseId: string;
+    courseName: string;
+    units: number;
+    now: string;
+  }>(`
+    INSERT INTO enrollments(
+      course_id, source_type, source_id, status, grade,
+      course_name_snapshot, units_snapshot, registered_at, confirmed_at, legacy_record
+    )
+    SELECT 
+      @courseId, 'qualification', @sourceId, 'acquired', 'N',
+      @courseName, @units, @now, @now, 0
+    WHERE NOT EXISTS (
+      SELECT 1
+      FROM enrollments
+      WHERE course_id = @courseId
+        AND status IN ('enrolled', 'acquired')
+    )
+  `);
+
+  const now = new Date().toISOString();
+  const grantedCourseNames: string[] = [];
+
+  for (const source of readQualificationSettings()) {
+    if (!source.enabled) {
+      continue;
+    }
+
+    for (const course of source.courses) {
+      const result = grant.run({ sourceId: source.id, ...course, now });
+
+      if (result.changes === 1) {
+        removeCourseFromBasket(course.courseId);
+        grantedCourseNames.push(course.courseName);
+      }
+    }
+  }
+
+  return grantedCourseNames;
+};
+
+export const enableQualification = (sourceId: string): string[] => {
+  const connection = getDatabase();
+
+  const enable = connection.transaction(() => {
+    const result = connection
+      .prepare<[string]>(`
+          UPDATE credit_sources
+          SET enabled = 1
+          WHERE id = ? AND kind = 'qualification'
+        `)
+      .run(sourceId);
+
+    if (result.changes !== 1) {
+      throw new Error("指定された資格が見つかりません");
+    }
+
+    return grantEnabledQualificationCredits();
+  });
+
+  return enable.immediate();
+};
+
+
+export const disableQualification = (
+  sourceId: string,
+): QualificationDisableResult => {
+  const connection = getDatabase();
+
+  const disable = connection.transaction(() => {
+    const result = connection
+      .prepare<[string]>(`
+          UPDATE credit_sources
+          SET enabled = 0
+          WHERE id = ? AND kind = 'qualification'
+        `)
+      .run(sourceId);
+
+    if (result.changes !== 1) {
+      throw new Error("指定された資格が見つかりません");
+    }
+
+    const before = readPlannerSnapshot();
+    const revokedCourses = connection
+      .prepare<[string, string], { courseId: string; courseName: string }>(`
+        UPDATE enrollments
+        SET status = 'recognition_revoked', revoked_at = ?
+        WHERE source_type = 'qualification'
+          AND source_id = ?
+          AND status = 'acquired'
+        RETURNING
+          course_id AS courseId,
+          course_name_snapshot AS courseName
+      `)
+      .all(new Date().toISOString(), sourceId);
+
+    const acquiredBefore = new Set(
+      before.acquiredEnrollments.map((enrollment) => enrollment.courseId),
+    );
+    const acquiredAfter = new Set(acquiredBefore);
+
+    for (const course of revokedCourses) {
+      acquiredAfter.delete(course.courseId);
+    }
+
+    const losesPrerequisites = (courseId: string): boolean =>
+      meetsCoursePrerequisites(courseId, before.coursePrerequisites, acquiredBefore) &&
+      !meetsCoursePrerequisites(courseId, before.coursePrerequisites, acquiredAfter);
+
+    const protectedEnrollments = [
+      ...before.currentEnrollments,
+      ...before.acquiredEnrollments.filter(
+        (enrollment) => acquiredAfter.has(enrollment.courseId),
+      ),
+    ];
+    const blockedEnrollment = protectedEnrollments.find(
+      (enrollment) => losesPrerequisites(enrollment.courseId),
+    );
+
+    if (blockedEnrollment) {
+      throw new Error(
+        `「${blockedEnrollment.courseName}」の前提科目が不足するため、認定を取り消せません。`,
+      );
+    }
+
+    const removedBasketCourseNames: string[] = [];
+
+    for (const courseId of before.basketCourseIds) {
+      if (losesPrerequisites(courseId)) {
+        const course = before.catalog.find((entry) => entry.id === courseId);
+        removeCourseFromBasket(courseId);
+        removedBasketCourseNames.push(course?.name ?? courseId);
+      }
+    }
+
+    return {
+      revokedCourseNames: revokedCourses.map((course) => course.courseName),
+      removedBasketCourseNames,
+    }
+  });
+
+  return disable.immediate();
 };
 
 export const clearCourseBasket = (): void => {
@@ -356,26 +554,32 @@ export const registerBasketCourses = (): number => {
   return register.immediate();
 };
 
-export const cancelEnrollment = (enrollmentId: number): void => {
+export const cancelEnrollment = (enrollmentId: number): string[] => {
   const connection = getDatabase();
 
-  const result = connection
-    .prepare<[number]>(`
-        DELETE FROM enrollments
-        WHERE id = ?
-          AND status = 'enrolled'
-          AND term_id = (
-            SELECT t.id
-            FROM student_settings AS s
-            JOIN terms AS t ON t.id = s.current_term_id
-            WHERE s.id = 1 AND t.closed_at IS NULL
-          )
-      `)
-    .run(enrollmentId);
+  const cancel = connection.transaction(() => {
+    const result = connection
+      .prepare<[number]>(`
+          DELETE FROM enrollments
+          WHERE id = ?
+            AND status = 'enrolled'
+            AND term_id = (
+              SELECT t.id
+              FROM student_settings AS s
+              JOIN terms AS t ON t.id = s.current_term_id
+              WHERE s.id = 1 AND t.closed_at IS NULL
+            )
+        `)
+      .run(enrollmentId);
 
-  if (result.changes !== 1) {
-    throw new Error("取り消せる履修記録が見つかりません");
-  }
+    if (result.changes !== 1) {
+      throw new Error("取り消せる履修記録が見つかりません");
+    }
+
+    return grantEnabledQualificationCredits();
+  });
+
+  return cancel.immediate();
 };
 
 export const saveDraftGrade = (enrollmentId: number, grade: Grade): void => {
@@ -401,7 +605,7 @@ export const saveDraftGrade = (enrollmentId: number, grade: Grade): void => {
   }
 };
 
-export const advanceTerm = (): string[] => {
+export const advanceTerm = (): AdvanceTermResult => {
   const connection = getDatabase();
 
   const advance = connection.transaction(() => {
@@ -461,6 +665,7 @@ export const advanceTerm = (): string[] => {
         .run(schedule.nextTermId);
     }
 
+    const grantedCourseNames = grantEnabledQualificationCredits();
     const updatedSnapshot = readPlannerSnapshot();
     const removedCourseNames: string[] = [];
     const readCourseName = connection.prepare<[string], { name: string }>(
@@ -479,7 +684,7 @@ export const advanceTerm = (): string[] => {
       removedCourseNames.push(courseName);
     }
 
-    return removedCourseNames;
+    return { removedCourseNames, grantedCourseNames };
   });
 
   return advance.immediate();

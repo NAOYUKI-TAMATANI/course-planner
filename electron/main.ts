@@ -1,7 +1,7 @@
 import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent } from "electron";
 import { join } from "node:path";
 import { openDatabase, closeDatabase } from "./database.js";
-import { addCourseToBasket, readPlannerSnapshot, removeCourseFromBasket, registerBasketCourses, cancelEnrollment, clearCourseBasket, saveDraftGrade, advanceTerm, correctGrade } from "./planner-repository.js";
+import { addCourseToBasket, readPlannerSnapshot, removeCourseFromBasket, registerBasketCourses, cancelEnrollment, clearCourseBasket, saveDraftGrade, advanceTerm, correctGrade, enableQualification, disableQualification } from "./planner-repository.js";
 import { gradeValues, type CorrectionGrade } from "../src/types/planners.js";
 
 const devServerUrl = "http://127.0.0.1:3000"
@@ -123,6 +123,26 @@ if (!hasLock) {
       return readPlannerSnapshot();
     });
 
+    ipcMain.handle("qualification:enable", (event, sourceId: unknown) => {
+      assertTrustedSender(event);
+
+      if (typeof sourceId !== "string" || sourceId.trim() === "") {
+        throw new Error("資格IDを指定してください。");
+      }
+
+      return enableQualification(sourceId);
+    });
+
+    ipcMain.handle("qualification:disable", (event, sourceId: unknown) => {
+      assertTrustedSender(event);
+
+      if (typeof sourceId !== "string" || sourceId.trim() === "") {
+        throw new Error("資格IDを指定してください。");
+      }
+
+      return disableQualification(sourceId);
+    });
+
     ipcMain.handle("basket:add", (event, courseId: unknown) => {
       assertTrustedSender(event);
       addCourseToBasket(requireCourseId(courseId));
@@ -145,7 +165,7 @@ if (!hasLock) {
 
     ipcMain.handle("enrollment:cancel", (event, enrollmentId: unknown) => {
       assertTrustedSender(event);
-      cancelEnrollment(requireEnrollmentId(enrollmentId));
+      return cancelEnrollment(requireEnrollmentId(enrollmentId));
     });
 
     ipcMain.handle(
