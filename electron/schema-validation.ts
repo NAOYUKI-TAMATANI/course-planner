@@ -16,7 +16,7 @@ const readDefinitions = (
     SELECT type, name, tbl_name, sql
     FROM sqlite_schema
     WHERE sql IS NOT NULL
-      AND name NOT LIKE 'sqlite_%'
+      AND name NOT GLOB 'sqlite_*'
     ORDER BY type, name
     `)
     .all()
@@ -34,18 +34,19 @@ const readDefinitions = (
 };
 
 export const validateSchema = (
-  connection: Database.Database
+  connection: Database.Database,
+  createReference = createTables,
 ): void => {
   const reference = new Database(":memory:");
 
   try {
-    createTables(reference);
+    createReference(reference);
 
     const expected = readDefinitions(reference);
     const actual = readDefinitions(connection);
 
     if (JSON.stringify(expected) !== JSON.stringify(actual)) {
-      throw new Error("DB構造が現在の定義と一致しません。");
+      throw new Error("DB構造が対応する定義と一致しません。");
     }
   } finally {
     reference.close();

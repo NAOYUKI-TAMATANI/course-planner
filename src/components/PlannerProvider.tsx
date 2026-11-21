@@ -1,8 +1,8 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import type { CorrectionGrade, Grade, PlannerSnapshot, AdvanceTermResult, QualificationDisableResult } from "@/types/planners";
-import type { CoursePlannerApi } from "@/types/desktop-api";
+import type { CorrectionGrade, Grade, PlannerSnapshot, QualificationDisableResult } from "@/types/planners";
+import type { AdvanceTermResponse, CoursePlannerApi, RestoreBackupResult } from "@/types/desktop-api";
 
 type PlannerState = {
   snapshot: PlannerSnapshot | null;
@@ -22,7 +22,7 @@ type PlannerContextValue = PlannerState & {
   ) => Promise<void>;
   saveDraftGrade: (enrollmentId: number, grade: Grade) => Promise<void>;
   advanceTerm: (
-    onSuccess: (result: AdvanceTermResult) => void,
+    onSuccess: (result: AdvanceTermResponse) => void,
   ) => Promise<void>;
   setQualificationEnabled: (
     sourceId: string,
@@ -36,6 +36,7 @@ type PlannerContextValue = PlannerState & {
     reason: string,
     onSuccess: () => void,
   ) => Promise<void>;
+  restoreBackup: () => Promise<RestoreBackupResult | null>;
 };
 
 type PlannerProviderProps = {
@@ -133,6 +134,29 @@ export const PlannerProvider = ({ children }: PlannerProviderProps) => {
     }
   };
 
+  const restoreBackup = async (): Promise<RestoreBackupResult | null> => {
+    const api = window.coursePlanner;
+    if (!api || isSaving) {
+      throw new Error("復元を開始できません。処理の完了を待ってください。");
+    }
+
+    setIsSaving(true);
+    setActionError(null);
+    try {
+      const result = await api.restoreBackup();
+      if (result) {
+        setState({
+          snapshot: result.snapshot,
+          isLoading: false,
+          error: null,
+        });
+      }
+      return result;
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
   const toggleBasketCourse = (courseId: string): Promise<void> =>
     runPlannerAction((api, snapshot) => {
       if (snapshot.basketCourseIds.includes(courseId)) {
@@ -143,7 +167,14 @@ export const PlannerProvider = ({ children }: PlannerProviderProps) => {
     });
 
   const submitBasket = (): Promise<void> =>
-    runPlannerAction((api) => api.registerBasket());
+    runPlannerAction(
+      (api) => api.registerBasket(),
+      ({ backupWarning }) => {
+        if (backupWarning) {
+          window.alert(`履修登録は完了しました。\n\n${backupWarning}`);
+        }
+      },
+    );
 
   const clearBasket = (): Promise<void> =>
     runPlannerAction((api) => api.clearBasket());
@@ -158,7 +189,7 @@ export const PlannerProvider = ({ children }: PlannerProviderProps) => {
     runPlannerAction((api) => api.saveDraftGrade(enrollmentId, grade));
 
   const advanceTerm = (
-    onSuccess: (result: AdvanceTermResult) => void,
+    onSuccess: (result: AdvanceTermResponse) => void,
   ): Promise<void> =>
     runPlannerAction((api) => api.advanceTerm(), onSuccess);
 
@@ -197,7 +228,7 @@ export const PlannerProvider = ({ children }: PlannerProviderProps) => {
 
   return (
     <PlannerContext.Provider
-      value={{ ...state, isSaving, actionError, toggleBasketCourse, submitBasket, cancelEnrollment, clearBasket, saveDraftGrade, advanceTerm, correctGrade, setQualificationEnabled }}>
+      value={{ ...state, isSaving, actionError, toggleBasketCourse, submitBasket, cancelEnrollment, clearBasket, saveDraftGrade, advanceTerm, correctGrade, setQualificationEnabled, restoreBackup }}>
       {children}
     </PlannerContext.Provider>
   );

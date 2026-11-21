@@ -1,24 +1,29 @@
 import Database from "better-sqlite3";
 import { app } from "electron";
-import { mkdirSync } from "node:fs";
-import { join } from "node:path";
+import { constants, existsSync, mkdirSync, renameSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { createTables, SCHEMA_VERSION } from "./schema.js";
 import { validateSchema } from "./schema-validation.js";
 import { seedInitialData } from "./seed-data.js";
 import { repairCourseNameTypo } from "./data-repairs.js";
+import { randomUUID } from "node:crypto";
+import { copyFile, open, rm } from "node:fs/promises";
+import { writeDatabaseBackup } from "./database-backup.js";
 
 let database: Database.Database | null = null;
 
-export const openDatabase = (): void => {
+export const openDatabase = (
+  dataDirectory = app.getPath("userData"),
+  fileMustExist = false,
+): void => {
   if (database !== null) {
     return;
   }
 
-  const dataDirectory = app.getPath("userData");
   mkdirSync(dataDirectory, { recursive: true });
 
   const databasePath = join(dataDirectory, "course-planner.sqlite3");
-  const connection = new Database(databasePath);
+  const connection = new Database(databasePath, { fileMustExist });
 
   try {
     connection.pragma("journal_mode = WAL");
@@ -67,7 +72,7 @@ export const openDatabase = (): void => {
     initializeSchema();
 
     seedInitialData(connection);
-     repairCourseNameTypo(connection);
+    repairCourseNameTypo(connection);
 
     database = connection;
 
@@ -96,4 +101,68 @@ export const getDatabase = (): Database.Database => {
   }
 
   return database;
+};
+
+export const installRestoreCandidate = async (
+  workingPath: string,
+): Promise<string> => {
+  const live = getDatabase();
+  const databasePath = live.name;
+  const dataDirectory = dirname(databasePath);
+  const backupDirectory = join(dataDirectory, "restore-backups");
+  const stamp = new Date().toISOString().replace(/[-:.]/g, "");
+  const id = randomUUID();
+  const backupPath = join(backupDirectory, `before-restore-${stamp}-${id}.sqlite3`);
+  const rollbackPath = join(dataDirectory, `rollback-${id}.sqlite3`);
+
+  const stagedFile = await open(workingPath, "r+");
+  try {
+    await stagedFile.sync();
+  } finally {
+    await stagedFile.close();
+  }
+
+  mkdirSync(backupDirectory, { recursive: true });
+  await writeDatabaseBackup(live, backupPath);
+
+  const checkSidecars = () => {
+    const sidecars = ["-wal", "-shm", "-journal"];
+    if (sidecars.some((suffix) => existsSync(databasePath + suffix))) {
+      throw new Error("DBの補助ファイルが残っているため、切り替えできません。");
+    }
+  };
+
+  try {
+    await copyFile(backupPath, rollbackPath, constants.COPYFILE_EXCL);
+    closeDatabase();
+
+    let replaced = false;
+
+    try {
+      checkSidecars();
+      renameSync(workingPath, databasePath);
+      replaced = true;
+      openDatabase(dataDirectory, true);
+    } catch (cause) {
+      try {
+        if (replaced) {
+          checkSidecars();
+          renameSync(rollbackPath, databasePath);
+        }
+        openDatabase(dataDirectory, true);
+      } catch (rollbackCause) {
+        throw new AggregateError(
+          [cause, rollbackCause],
+          `DBの切り戻しに失敗しました。復元前の退避先は${backupPath}です。`,
+        );
+      }
+      throw cause;
+    }
+
+    return backupPath;
+  } finally{
+    await rm(rollbackPath, { force: true}).catch((cause) => {
+      console.error("切り戻し用ファイルの整理に失敗しました。", cause);
+    });
+  }
 };

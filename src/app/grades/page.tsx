@@ -1,10 +1,11 @@
 "use client";
 
 import { usePlanner } from "@/components/PlannerProvider";
-import { gradeValues, type AcquiredEnrollment, type Grade, type FailedEnrollment, type AdvanceTermResult } from "@/types/planners";
+import { gradeValues, type AcquiredEnrollment, type Grade, type FailedEnrollment } from "@/types/planners";
 import { calculateGpa } from "@/lib/gpa";
 import { useEffect, useState } from "react";
 import GradeCorrectionDialog from "@/components/GradeCorrectionDialog";
+import type { AdvanceTermResponse } from "@/types/desktop-api";
 
 const gradeDescriptions: Record<Grade, string> = {
   S: "90-100",
@@ -44,7 +45,7 @@ export default function GradesPage() {
   const [correctionTarget, setCorrectionTarget] =
     useState<AcquiredEnrollment | null>(null);
   const [termUpdateResult, setTermUpdateResult] =
-    useState<AdvanceTermResult | null>(null);
+    useState<AdvanceTermResponse | null>(null);
   const removedCourseNames = termUpdateResult?.removedCourseNames ?? [];
 
   useEffect(() => {
@@ -52,8 +53,12 @@ export default function GradesPage() {
       return;
     }
 
-    const { removedCourseNames, grantedCourseNames } = termUpdateResult;
+    const { removedCourseNames, grantedCourseNames, backupWarning } = termUpdateResult;
     const messages = ["学期を更新しました。"];
+
+    if (backupWarning) {
+      messages.push(backupWarning);
+    }
 
     if (removedCourseNames.length > 0) {
       const courseList = removedCourseNames.map((name) => `・${name}`).join("\n");

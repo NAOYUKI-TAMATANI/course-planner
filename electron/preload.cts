@@ -5,6 +5,8 @@ const api: CoursePlannerApi = {
   isDesktop: true,
   getPlatform: () => ipcRenderer.invoke("app:get-platform"),
   getSnapshot: () => ipcRenderer.invoke("planner:get-snapshot"),
+  saveBackup: () => ipcRenderer.invoke("backup:save"),
+  restoreBackup: () => ipcRenderer.invoke("backup:restore"),
   enableQualification: (sourceId) =>
     ipcRenderer.invoke("qualification:enable", sourceId),
   disableQualification: (sourceId) =>

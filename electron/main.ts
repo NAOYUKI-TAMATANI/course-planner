@@ -1,12 +1,52 @@
-import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent } from "electron";
+import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent, dialog } from "electron";
 import { join } from "node:path";
-import { openDatabase, closeDatabase } from "./database.js";
+import { closeDatabase, getDatabase, installRestoreCandidate } from "./database.js";
 import { addCourseToBasket, readPlannerSnapshot, removeCourseFromBasket, registerBasketCourses, cancelEnrollment, clearCourseBasket, saveDraftGrade, advanceTerm, correctGrade, enableQualification, disableQualification } from "./planner-repository.js";
 import { gradeValues, type CorrectionGrade } from "../src/types/planners.js";
+import { isManagedBackupPath, pruneBackupHistory, writeAutomaticBackup, writeDatabaseBackup } from "./database-backup.js";
+import type { RestoreBackupResult } from "../src/types/desktop-api.js";
+import { prepareRestoreCandidate } from "./database-restore.js";
+import { openPlannerDatabase } from "./database-startup.js";
 
 const devServerUrl = "http://127.0.0.1:3000"
 
 let mainWindow: BrowserWindow | null = null;
+let pendingBackup: Promise<void> | null = null;
+let isRestoring = false;
+
+const getAutomaticBackupDirectory = (): string =>
+  join(app.getPath("userData"), "auto-backups");
+
+const queueBackup = <Result,>(
+  save: () => Promise<Result>,
+): Promise<Result> => {
+  const current = (pendingBackup ?? Promise.resolve()).then(save, save);
+  const completion = current.then(
+    () => undefined,
+    () => undefined,
+  );
+  pendingBackup = completion;
+
+  void completion.then(() => {
+    if (pendingBackup === completion) {
+      pendingBackup = null;
+    }
+  });
+
+  return current;
+};
+
+const getAutomaticBackupWarning = async (): Promise<string | null> => {
+  try {
+    await queueBackup(() =>
+      writeAutomaticBackup(getDatabase(), getAutomaticBackupDirectory()),
+    );
+    return null;
+  } catch (cause) {
+    console.error("自動バックアップの処理に失敗しました。", cause);
+    return "自動バックアップの作成または整理に失敗しました。";
+  }
+};
 
 const assertTrustedSender = (event: IpcMainInvokeEvent): void => {
   const senderFrame = event.senderFrame;
@@ -20,6 +60,10 @@ const assertTrustedSender = (event: IpcMainInvokeEvent): void => {
     senderFrame.origin !== new URL(devServerUrl).origin
   ) {
     throw new Error("許可されていない画面からの呼び出しです。");
+  }
+
+  if (isRestoring) {
+    throw new Error("復元中です。完了までお待ちください。");
   }
 };
 
@@ -97,9 +141,16 @@ if (!hasLock) {
     mainWindow.focus();
   });
 
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
     try {
-      openDatabase();
+      const startupWarning = await openPlannerDatabase();
+      if (startupWarning) {
+        await dialog.showMessageBox({
+          type: "warning",
+          title: "DB移行後の確認",
+          message: startupWarning,
+        });
+      }
 
       const snapshot = readPlannerSnapshot();
 
@@ -122,6 +173,128 @@ if (!hasLock) {
       assertTrustedSender(event);
       return readPlannerSnapshot();
     });
+
+    ipcMain.handle("backup:save", async (event): Promise<string | null> => {
+      assertTrustedSender(event);
+
+      if (!mainWindow) {
+        return null;
+      }
+
+      const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+      const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
+        title: "バックアップを保存",
+        defaultPath: join(
+          app.getPath("documents"),
+          `course-planner-backup-${stamp}.sqlite3`,
+        ),
+        filters: [{ name: "SQLite バックアップ", extensions: ["sqlite3"] }],
+      });
+      if (canceled || !filePath) {
+        return null;
+      }
+
+      assertTrustedSender(event);
+
+      await queueBackup(() => {
+        if (isManagedBackupPath(filePath, app.getPath("userData"))) {
+          throw new Error("アプリ管理用のファイル名です。別の名前を選んでください。");
+        }
+
+        return writeDatabaseBackup(getDatabase(), filePath);
+      });
+      return filePath;
+    });
+
+
+    ipcMain.handle(
+      "backup:restore",
+      async (event): Promise<RestoreBackupResult | null> => {
+        assertTrustedSender(event);
+
+        const window = mainWindow;
+        if (!window) {
+          return null;
+        }
+
+        isRestoring = true;
+        try {
+          return await queueBackup(async () => {
+            const { canceled, filePaths } = await dialog.showOpenDialog(window, {
+              title: "復元するバックアップを選択",
+              properties: ["openFile"],
+              filters: [
+                {
+                  name: "SQLite バックアップ",
+                  extensions: ["sqlite3", "sqlite", "db"],
+                },
+              ],
+            });
+            if (canceled || filePaths.length === 0) {
+              return null;
+            }
+            const prepared = await prepareRestoreCandidate(
+              filePaths[0],
+              app.getPath("userData"),
+            );
+            let result: RestoreBackupResult | null = null;
+
+            try {
+              const { yearLevel, quarter } = prepared.info;
+              const { response } = await dialog.showMessageBox(window, {
+                type: "warning",
+                title: "バックアップから復元",
+                message: `${yearLevel}年次 / Q${quarter} のデータを復元しますか？`,
+                detail: "現在の履修・成績・設定を、選んだバックアップの内容で置き換えます。現在のデータは復元前に退避します。",
+                buttons: ["復元する", "キャンセル"],
+                defaultId: 1,
+                cancelId: 1,
+                noLink: true,
+              });
+              if (response !== 0) {
+                return null;
+              }
+
+              const backupPath = await installRestoreCandidate(prepared.workingPath);
+              result = {
+                snapshot: readPlannerSnapshot(),
+                backupPath,
+                removedBasketCourseNames: prepared.removedBasketCourseNames,
+                warning: null,
+              };
+
+              const cleanups = [pruneBackupHistory(backupPath, "restore")];
+              if (prepared.migrationBackupPath) {
+                cleanups.push(pruneBackupHistory(prepared.migrationBackupPath, "migration"));
+              }
+
+              const cleanupResults = await Promise.allSettled(cleanups);
+              for (const cleanup of cleanupResults) {
+                if (cleanup.status === "rejected") {
+                  console.error("退避ファイルの整理に失敗しました。", cleanup.reason);
+                  result.warning = "復元は完了しましたが、退避ファイルの整理に失敗しました。";
+                }
+              }
+
+              return result;
+            } finally {
+              await prepared.discard().catch((cause) => {
+                console.error("復元用ファイルの整理に失敗しました。", cause);
+                if (result) {
+                  result.warning = [
+                    result.warning,
+                    "復元は完了しましたが、作業用ファイルの整理に失敗しました。",
+                  ].filter(Boolean).join("\n");
+                }
+              });
+            }
+          });
+        } finally {
+          isRestoring = false;
+        }
+      },
+    );
+
 
     ipcMain.handle("qualification:enable", (event, sourceId: unknown) => {
       assertTrustedSender(event);
@@ -158,9 +331,11 @@ if (!hasLock) {
       clearCourseBasket();
     });
 
-    ipcMain.handle("basket:register", (event) => {
+    ipcMain.handle("basket:register", async (event) => {
       assertTrustedSender(event);
-      return registerBasketCourses();
+      const registeredCount = registerBasketCourses();
+      const backupWarning = await getAutomaticBackupWarning();
+      return { registeredCount, backupWarning };
     });
 
     ipcMain.handle("enrollment:cancel", (event, enrollmentId: unknown) => {
@@ -183,9 +358,11 @@ if (!hasLock) {
       },
     );
 
-    ipcMain.handle("term:advance", (event) => {
+    ipcMain.handle("term:advance", async (event) => {
       assertTrustedSender(event);
-      return advanceTerm();
+      const result = advanceTerm();
+      const backupWarning = await getAutomaticBackupWarning();
+      return { ...result, backupWarning };
     });
 
     ipcMain.handle(
@@ -229,5 +406,13 @@ if (!hasLock) {
 
   app.on("will-quit", () => {
     closeDatabase();
+  });
+
+  app.on("before-quit", (event) => {
+    if (pendingBackup) {
+      event.preventDefault();
+      const finishQuit = () => app.quit();
+      void pendingBackup.then(finishQuit, finishQuit);
+    }
   });
 }

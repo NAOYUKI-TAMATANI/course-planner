@@ -953,3 +953,34 @@ p.qualification-message {
   margin-top: 10px;
   white-space: pre-line;
 }
+
+.backup-panel {
+  margin-top: 16px;
+}
+
+.backup-save-button {
+  padding: 9px 13px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #fff;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.backup-save-button:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+p.backup-feedback:not(:empty) {
+  margin-top: 10px;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.backup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}

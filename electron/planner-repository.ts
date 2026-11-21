@@ -5,9 +5,11 @@ import type {
 import { getDatabase } from "./database.js";
 import { getCourseRestriction, meetsCoursePrerequisites } from "../src/lib/course-eligibility.js";
 import { calculateGraduationProgress } from "../src/lib/graduation-progress.js";
+import type Database from "better-sqlite3";
 
-const readGraduationRequirements = (): GraduationRequirements => {
-  const connection = getDatabase();
+const readGraduationRequirements = (
+  connection: Database.Database = getDatabase(),
+): GraduationRequirements => {
 
   const requirementSet = connection
     .prepare<[], GraduationRequirementSet>(`
@@ -62,8 +64,9 @@ const readGraduationRequirements = (): GraduationRequirements => {
   return { requirementSet, requirements, requirementCourses };
 };
 
-const readQualificationSettings = (): QualificationSetting[] => {
-  const connection = getDatabase();
+const readQualificationSettings = (
+  connection: Database.Database = getDatabase(),
+): QualificationSetting[] => {
 
   const sources = connection
     .prepare<[], { id: string; name: string; enabled: 0 | 1 }>(`
@@ -93,8 +96,9 @@ const readQualificationSettings = (): QualificationSetting[] => {
   }));
 };
 
-export const readPlannerSnapshot = (): PlannerSnapshot => {
-  const connection = getDatabase();
+export const readPlannerSnapshot = (
+  connection: Database.Database = getDatabase(),
+): PlannerSnapshot => {
 
   const currentTerm = connection
     .prepare<[], Term>(`
@@ -264,7 +268,7 @@ export const readPlannerSnapshot = (): PlannerSnapshot => {
       `)
     .all();
 
-  const graduationRequirements = readGraduationRequirements();
+  const graduationRequirements = readGraduationRequirements(connection);
 
   return {
     catalog,
@@ -277,7 +281,7 @@ export const readPlannerSnapshot = (): PlannerSnapshot => {
     gradeCorrections,
     courseOfferings,
     coursePrerequisites,
-    qualificationSettings: readQualificationSettings(),
+    qualificationSettings: readQualificationSettings(connection),
     qualificationRevocations,
     graduationRequirements,
     graduationProgress: calculateGraduationProgress(
@@ -328,8 +332,10 @@ export const addCourseToBasket = (courseId: string): void => {
   add.immediate();
 };
 
-export const removeCourseFromBasket = (courseId: string): void => {
-  const connection = getDatabase();
+export const removeCourseFromBasket = (
+  courseId: string,
+  connection: Database.Database = getDatabase(),
+): void => {
 
   connection
     .prepare<[string]>(`
@@ -339,8 +345,9 @@ export const removeCourseFromBasket = (courseId: string): void => {
     .run(courseId);
 };
 
-const grantEnabledQualificationCredits = (): string[] => {
-  const connection = getDatabase();
+export const grantEnabledQualificationCredits = (
+  connection: Database.Database = getDatabase(),
+): string[] => {
 
   const grant = connection.prepare<{
     sourceId: string;
@@ -367,7 +374,7 @@ const grantEnabledQualificationCredits = (): string[] => {
   const now = new Date().toISOString();
   const grantedCourseNames: string[] = [];
 
-  for (const source of readQualificationSettings()) {
+  for (const source of readQualificationSettings(connection)) {
     if (!source.enabled) {
       continue;
     }
@@ -376,7 +383,7 @@ const grantEnabledQualificationCredits = (): string[] => {
       const result = grant.run({ sourceId: source.id, ...course, now });
 
       if (result.changes === 1) {
-        removeCourseFromBasket(course.courseId);
+        removeCourseFromBasket(course.courseId, connection);
         grantedCourseNames.push(course.courseName);
       }
     }
@@ -723,4 +730,38 @@ export const correctGrade = (
       trimmedReason,
       new Date().toISOString(),
     );
+};
+
+export const cleanRestoredBasket = (
+  connection: Database.Database,
+): string[] => {
+  const clean = connection.transaction(() => {
+    const snapshot = readPlannerSnapshot(connection);
+    const registeredIds = new Set(
+      snapshot.currentEnrollments.map((enrollment) => enrollment.courseId),
+    );
+    const readName = connection.prepare<[string], { name: string }>(
+      "SELECT name FROM courses WHERE id = ?",
+    );
+    const remove = connection.prepare<[string]>(
+      "DELETE FROM course_basket WHERE course_id = ?",
+    );
+    const removedBasketCourseNames: string[] = [];
+
+    for (const courseId of snapshot.basketCourseIds) {
+      if (
+        getCourseRestriction(courseId, snapshot) === null &&
+        !registeredIds.has(courseId)
+      ) {
+        continue;
+      }
+
+      remove.run(courseId);
+      removedBasketCourseNames.push(readName.get(courseId)?.name ?? courseId);
+    }
+
+    return removedBasketCourseNames;
+  });
+
+  return clean.immediate();
 };
