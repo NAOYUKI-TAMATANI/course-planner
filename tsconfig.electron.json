@@ -12,6 +12,6 @@
     "noEmitOnError": true,
     "types": ["node"]
   },
-  "include": ["electron/**/*.ts", "electron/**/*.cts"],
+  "include": ["electron/**/*.ts", "electron/**/*.cts", "src/lib/**/*.ts"],
   "exclude": ["node_modules", "dist-electron"]
 }

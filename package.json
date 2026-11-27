@@ -9,7 +9,8 @@
     "start": "next start",
     "lint": "eslint",
     "build:electron": "tsc --project tsconfig.electron.json",
-    "dev:desktop": "npm run build:electron && electron ."
+    "dev:desktop": "npm run build:electron && electron .",
+    "test": "npm run build:electron && node --test tests/*.test.mjs"
   },
   "dependencies": {
     "better-sqlite3": "13.0.3",
