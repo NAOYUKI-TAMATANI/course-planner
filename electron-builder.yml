@@ -1,0 +1,27 @@
+appId: io.github.naoyuki-tamatani.courseplanner
+productName: course-planner
+
+directories:
+  output: release
+
+files:
+  - dist-electron/**/*
+  - out/**/*
+  - package.json
+
+asar: true
+
+asarUnpack:
+  - node_modules/better-sqlite3/**/*
+
+win:
+  target:
+    - nsis
+
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: 履修管理アプリ
+  artifactName: "${productName}-${version}-setup.${ext}"

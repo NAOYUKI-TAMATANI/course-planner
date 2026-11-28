@@ -1,36 +1,120 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# 履修管理アプリ
 
-## Getting Started
+Windows x64向けの、履修・成績・卒業要件を管理するデスクトップアプリです。
+ElectronとNext.jsを使用し、データは端末内のSQLiteに保存します。
 
-First, run the development server:
+## 主な機能
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+- 科目の検索と、年次・前提科目・開講Qによる受講条件の確認
+- 履修カゴへの追加、履修登録、履修取消
+- 仮成績の保存と、学期更新による成績確定
+- 取得済み科目、F履歴、理由付きの成績訂正履歴
+- 資格によるN認定と、認定取消履歴
+- 暫定卒業要件に対する取得単位の進捗表示
+- バックアップの保存と復元
+
+## インストール
+
+Windows用の `course-planner-<バージョン>-setup.exe` を実行します。
+インストール後は「履修管理アプリ」のショートカットから起動できます。
+
+インストール版の利用にNode.jsは不要です。
+現在のインストーラーにはコード署名を付けていません。
+
+## データとバックアップ
+
+データベースの保存先は次のとおりです。
+
+```text
+%APPDATA%\course-planner\course-planner.sqlite3
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+設定画面の「バックアップを保存」から、バックアップを作成できます。
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+「バックアップから復元」では、現在のデータを選択したバックアップの内容で置き換えます。
+復元前のデータは別ファイルに退避し、復元後の画面に退避先を表示します。
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## 成績とGPA
 
-## Learn More
+確定済みの成績を、次の評価点で単位数に応じて加重平均します。
 
-To learn more about Next.js, take a look at the following resources:
+| 評価 | 評価点 |
+| --- | ---: |
+| S | 4 |
+| A | 3 |
+| B | 2 |
+| C | 1 |
+| F | 0 |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+過去のFは再履修で合格した後も残り、その単位数をGPAの分母に含めます。
+Nは取得単位に含めますが、GPAの計算からは除きます。
+仮成績は学期更新で確定するまで、GPAと取得単位に反映しません。
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## 開発環境
 
-## Deploy on Vercel
+Node.js 26とnpmを使用します。
+プロジェクトのフォルダーで依存関係をインストールします。
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+```powershell
+npm ci
+```
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+開発時は、2つのターミナルでそれぞれ実行します。
+
+```powershell
+npm run dev
+```
+
+```powershell
+npm run dev:desktop
+```
+
+本番用の静的ファイルで起動を確認する場合は、次を実行します。
+
+```powershell
+npm start
+```
+
+## 検証
+
+```powershell
+npm run lint
+npm test
+npm run build
+npx tsc --noEmit
+```
+
+テストでは、一時フォルダーに作成したデータベースを使用します。
+
+## Windows用ビルド
+
+インストールせずに起動できるフォルダーを作成します。
+
+```powershell
+npm run pack:dir
+```
+
+出力先は `release/win-unpacked/` です。
+
+インストーラーを作成します。
+
+```powershell
+npm run pack:win
+```
+
+出力先は `release/course-planner-<バージョン>-setup.exe` です。
+
+## GitHub Actions
+
+mainへのpushと、main向けのプルリクエストで検証を実行します。
+Actions画面から手動実行することもできます。
+
+Lint、テスト、ビルド、型検査の成功後にWindows用インストーラーを作成します。
+
+実行結果のArtifactsにある `course-planner-windows-x64` から、
+ZIPをダウンロードして展開するとインストーラーを取り出せます。
+保存期間は7日間です。
+
+## 卒業要件について
+
+卒業要件に対する取得単位の進捗を表示します。

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent, dialog } from "electron";
+import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent, dialog, protocol } from "electron";
 import { join } from "node:path";
 import { closeDatabase, getDatabase, installRestoreCandidate } from "./database.js";
 import { addCourseToBasket, readPlannerSnapshot, removeCourseFromBasket, registerBasketCourses, cancelEnrollment, clearCourseBasket, saveDraftGrade, advanceTerm, correctGrade, enableQualification, disableQualification } from "./planner-repository.js";
@@ -7,8 +7,22 @@ import { isManagedBackupPath, pruneBackupHistory, writeAutomaticBackup, writeDat
 import type { RestoreBackupResult } from "../src/types/desktop-api.js";
 import { prepareRestoreCandidate } from "./database-restore.js";
 import { openPlannerDatabase } from "./database-startup.js";
+import { devServerUrl, productionUrl, isTrustedPageUrl, registerAppProtocol } from "./app-protocol.js";
 
-const devServerUrl = "http://127.0.0.1:3000"
+const staticMode = app.isPackaged || process.argv.includes("--static");
+const windowUrl = staticMode ? productionUrl : devServerUrl;
+
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: "planner",
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      stream: true,
+    },
+  },
+]);
 
 let mainWindow: BrowserWindow | null = null;
 let pendingBackup: Promise<void> | null = null;
@@ -57,7 +71,7 @@ const assertTrustedSender = (event: IpcMainInvokeEvent): void => {
     !senderFrame ||
     senderFrame.frameTreeNodeId !==
     mainWindow.webContents.mainFrame.frameTreeNodeId ||
-    senderFrame.origin !== new URL(devServerUrl).origin
+    !isTrustedPageUrl(senderFrame.url, staticMode)
   ) {
     throw new Error("許可されていない画面からの呼び出しです。");
   }
@@ -113,7 +127,12 @@ const createWindow = (): void => {
     }
   });
 
-  mainWindow.loadURL(devServerUrl).catch((error) => {
+  mainWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  mainWindow.webContents.on("will-navigate", (event, url) => {
+    if (!isTrustedPageUrl(url, staticMode)) event.preventDefault();
+  });
+  console.log("[App] 画面:", windowUrl);
+  mainWindow.loadURL(windowUrl).catch((error) => {
     console.error("画面の読み込みに失敗しました:", error);
   });
 
@@ -143,6 +162,9 @@ if (!hasLock) {
 
   app.whenReady().then(async () => {
     try {
+      if (staticMode) {
+        registerAppProtocol(join(app.getAppPath(), "out"));
+      }
       const startupWarning = await openPlannerDatabase();
       if (startupWarning) {
         await dialog.showMessageBox({
