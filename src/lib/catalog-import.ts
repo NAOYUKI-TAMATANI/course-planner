@@ -1,7 +1,7 @@
 import type { CatalogImportDocument } from "../types/catalog-import.js";
-import { readImportCourse } from "./catalog-import-courses.js";
-import { readImportRequirementSet } from "./catalog-import-requirements.js";
-import { readArray, readInteger, readObject, readText } from "./catalog-import-values.js";
+import { readImportCourse } from "./catalog-import-courses.ts";
+import { readImportRequirementSet } from "./catalog-import-requirements.ts";
+import { readArray, readInteger, readObject, readText } from "./catalog-import-values.ts";
 
 const validateReferences = (data: CatalogImportDocument): void => {
   const courseKeys = new Set<string>();

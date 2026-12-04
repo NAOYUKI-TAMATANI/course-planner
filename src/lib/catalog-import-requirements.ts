@@ -1,5 +1,5 @@
 import type { CatalogImportRequirementSet, CatalogImportRule } from "../types/catalog-import.js";
-import { readArray, readBoolean, readInteger, readObject, readText } from "./catalog-import-values.js";
+import { readArray, readBoolean, readInteger, readObject, readText } from "./catalog-import-values.ts";
 
 const ruleKinds = ["total", "category", "core", "field", "free"] as const;
 

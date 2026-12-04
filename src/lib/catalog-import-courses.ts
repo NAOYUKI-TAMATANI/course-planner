@@ -1,5 +1,5 @@
 import type { CatalogImportCourse } from "../types/catalog-import.js";
-import { readArray, readBoolean, readInteger, readObject, readText } from "./catalog-import-values.js";
+import { readArray, readBoolean, readInteger, readObject, readText } from "./catalog-import-values.ts";
 
 export const readImportCourse = (
   value: unknown,
