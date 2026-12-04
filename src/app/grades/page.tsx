@@ -1,11 +1,13 @@
 "use client";
 
+import { useState } from "react";
 import { usePlanner } from "@/components/PlannerProvider";
-import { gradeValues, type AcquiredEnrollment, type Grade, type FailedEnrollment } from "@/types/planners";
+import { gradeValues, type AcquiredEnrollment, type Grade, type FailedEnrollment, type PlannerSnapshot } from "@/types/planners";
 import { calculateGpa } from "@/lib/gpa";
-import { useEffect, useState } from "react";
 import GradeCorrectionDialog from "@/components/GradeCorrectionDialog";
+import GraduationCelebration from "@/components/GraduationCelebration";
 import type { AdvanceTermResponse } from "@/types/desktop-api";
+import { isGraduationCelebrationEligible, shouldCelebrateGraduation } from "@/lib/graduation-celebration";
 
 const gradeDescriptions: Record<Grade, string> = {
   S: "90-100",
@@ -46,34 +48,35 @@ export default function GradesPage() {
     useState<AcquiredEnrollment | null>(null);
   const [termUpdateResult, setTermUpdateResult] =
     useState<AdvanceTermResponse | null>(null);
+  // お祝い画面へ渡すデータと、再生ボタンの表示条件を管理する。
+  const [graduationSnapshot, setGraduationSnapshot] =
+    useState<PlannerSnapshot | null>(null);
+  const canCelebrate =
+    snapshot !== null && isGraduationCelebrationEligible(snapshot);
+
   const removedCourseNames = termUpdateResult?.removedCourseNames ?? [];
 
-  useEffect(() => {
-    if (termUpdateResult === null) {
-      return;
-    }
-
-    const { removedCourseNames, grantedCourseNames, backupWarning } = termUpdateResult;
+  const showTermUpdateNotice = (result: AdvanceTermResponse): void => {
+    // 更新通知を読み終えてから、卒業演出へ進む。
+    const { removedCourseNames, grantedCourseNames, backupWarning } = result;
     const messages = ["学期を更新しました。"];
 
-    if (backupWarning) {
-      messages.push(backupWarning);
-    }
+    if (backupWarning) messages.push(backupWarning);
 
     if (removedCourseNames.length > 0) {
-      const courseList = removedCourseNames.map((name) => `・${name}`).join("\n");
-      messages.push(`履修カゴから外した科目\n${courseList}`);
+      const names = removedCourseNames.map((name) => "・" + name).join("\n");
+      messages.push("履修カゴから外した科目\n" + names);
     }
 
     if (grantedCourseNames.length > 0) {
-      const courseList = grantedCourseNames.map((name) => `・${name}`).join("\n");
-      messages.push(`あらたにN認定した科目\n${courseList}`);
+      const names = grantedCourseNames.map((name) => "・" + name).join("\n");
+      messages.push("新たにN認定した科目\n" + names);
     }
 
-    if (messages.length > 1) {
-      window.alert(messages.join("\n\n"));
-    }
-  }, [termUpdateResult]);
+    if (messages.length > 1) window.alert(messages.join("\n\n"));
+
+  };
+
   const currentTerm = snapshot?.currentTerm;
   const enrollments = snapshot?.currentEnrollments ?? [];
   const totalUnits = enrollments.reduce(
@@ -92,7 +95,7 @@ export default function GradesPage() {
   const qualificationRevocations = snapshot?.qualificationRevocations ?? [];
 
   const handleAdvanceTerm = (): void => {
-    if (!currentTerm || isSaving || currentTerm.closedAt !== null) {
+    if (!snapshot || !currentTerm || isSaving || currentTerm.closedAt !== null) {
       return;
     }
 
@@ -112,9 +115,18 @@ export default function GradesPage() {
 
     if (window.confirm(message)) {
       setTermUpdateResult(null);
-      void advanceTerm(setTermUpdateResult);
+
+      void advanceTerm((result, updatedSnapshot) => {
+        setTermUpdateResult(result);
+        showTermUpdateNotice(result);
+
+        // 確定前後を比較し、条件を満たした今回のデータで演出を開く。
+        if (shouldCelebrateGraduation(snapshot, updatedSnapshot)) {
+          setGraduationSnapshot(updatedSnapshot);
+        }
+      });
     }
-  };
+  }
 
   return (
     <main>
@@ -132,6 +144,13 @@ export default function GradesPage() {
           >
             学期を更新
           </button>
+          {canCelebrate && (
+            <button type="button" className="backup-save-button"
+              disabled={isSaving}
+              onClick={() => setGraduationSnapshot(snapshot)}>
+              もう一度お祝いする
+            </button>
+          )}
           <div className="gpa-display">
             <span>GPA</span>
             <strong>{gpa === null ? "—" : gpa.toFixed(2)}</strong>
@@ -395,6 +414,11 @@ export default function GradesPage() {
           target={correctionTarget}
           onClose={() => setCorrectionTarget(null)}
         />
+      )}
+      {/* 開いた時点のデータで、お祝いと取得科目一覧を表示する。 */}
+      {graduationSnapshot && (
+        <GraduationCelebration snapshot={graduationSnapshot}
+          onClose={() => setGraduationSnapshot(null)} />
       )}
     </main>
   );

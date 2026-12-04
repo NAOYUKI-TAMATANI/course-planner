@@ -1055,3 +1055,272 @@ p.backup-feedback:not(:empty) {
 .catalog-requirements li {
   margin: 10px 0;
 }
+
+/* 画面全体のモーダルと、グレーに暗くした背景。 */
+.graduation-dialog {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  background: transparent;
+  color: #fff7dd;
+}
+
+.graduation-dialog::backdrop {
+  background: rgba(35, 38, 40, 0.76);
+  backdrop-filter: grayscale(1) blur(3px);
+}
+
+.graduation-scene {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  perspective: 1000px;
+}
+
+.graduation-particles {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* 奥から迫る文字。2.2秒の75%地点で、花火の開花と合わせる。 */
+.graduation-message {
+  position: relative;
+  text-align: center;
+  pointer-events: none;
+  animation: graduation-arrive 2.2s both;
+}
+
+.graduation-message p {
+  margin: 0 0 18px;
+  color: #ffe5a0;
+  font-size: clamp(14px, 2vw, 26px);
+  letter-spacing: 0.2em;
+}
+
+.graduation-message h2 {
+  margin: 0;
+  font-size: clamp(40px, 10vw, 520px);
+  font-weight: 900;
+  line-height: 1.2;
+  letter-spacing: -0.05em;
+  white-space: nowrap;
+  text-shadow: 0 5px 0 #9a6c21, 0 0 35px rgba(255, 204, 92, 0.6);
+}
+
+@keyframes graduation-arrive {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 24vh, -2200px) rotateX(18deg) scale(0.2);
+  }
+
+  12% {
+    opacity: 1;
+  }
+
+  75% {
+    transform: translate3d(0, 0, 0) scale(1.12);
+  }
+
+  85% {
+    transform: translate3d(0, 1vh, 0) scale(0.95);
+  }
+
+  93% {
+    transform: translate3d(0, -0.5vh, 0) scale(1.03);
+  }
+
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+/* 再生中も「もう一度」と「閉じる」を操作できる。 */
+.graduation-controls {
+  position: absolute;
+  right: 24px;
+  bottom: 24px;
+  display: flex;
+  gap: 12px;
+}
+
+.graduation-controls button {
+  padding: 11px 18px;
+  border: 1px solid rgba(255, 240, 198, 0.7);
+  border-radius: 999px;
+  background: rgba(35, 38, 40, 0.82);
+  color: #fff7dd;
+  font: inherit;
+  cursor: pointer;
+}
+
+/* 動きを減らす端末設定では、拡大・バウンドを行わない。 */
+@media (prefers-reduced-motion: reduce) {
+  .graduation-message {
+    animation: none;
+  }
+}
+
+/* 文字の下のボタンを操作できるようにする。 */
+.graduation-view-courses {
+  pointer-events: auto;
+  margin-top: 24px;
+  padding: 12px 24px;
+  border: 1px solid #ffe5a0;
+  border-radius: 999px;
+  background: #fff7dd;
+  color: #3b372c;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.graduation-view-courses:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* 長い一覧は、下の操作ボタンを残して内側でスクロールする。 */
+.graduation-history {
+  width: min(1100px, calc(100% - 32px));
+  height: calc(100dvh - 110px);
+  margin: 16px auto 0;
+  padding: 20px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.graduation-history-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.graduation-history-heading h2 {
+  margin: 0;
+}
+
+/* 学期・科目数・単位数の列幅をそろえる。 */
+.graduation-term-columns,
+.graduation-term summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 80px 90px;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 12px;
+}
+
+.graduation-term-columns {
+  margin-top: 16px;
+  background: var(--warm);
+  color: var(--muted);
+}
+
+.graduation-term {
+  border-bottom: 1px solid var(--line);
+}
+
+.graduation-term summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.graduation-term summary::-webkit-details-marker {
+  display: none;
+}
+
+.graduation-term-arrow {
+  display: inline-block;
+  margin-right: 8px;
+  font-size: 11px;
+}
+
+.graduation-term[open] .graduation-term-arrow {
+  transform: rotate(180deg);
+}
+
+/* 科目名は折り返し、評価と単位は中央に配置する。 */
+.graduation-course-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: #fff;
+}
+
+.graduation-course-table th,
+.graduation-course-table td {
+  padding: 6px 12px;
+  border-top: 1px solid var(--line);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.graduation-course-table th:not(:first-child),
+.graduation-course-table td:not(:first-child) {
+  width: 70px;
+  text-align: center;
+}
+
+.graduation-course-table small {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+}
+
+.graduation-term-empty {
+  padding: 0 12px 12px;
+  color: var(--muted);
+}
+
+/* Q1・Q2、Q3・Q4の順に、学期カードを2列で並べる。 */
+.graduation-term-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.graduation-term {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+}
+
+/* 狭い画面では文字が潰れないように1列へ戻す。 */
+@media (max-width: 700px) {
+  .graduation-term-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* 見出しの余分な上余白をなくし、左右の高さをそろえる。 */
+.graduation-term-grid > .graduation-term-columns {
+  margin-top: 0;
+}
+
+/* 1列表示になったときは、右列用の見出しを隠す。 */
+@media (max-width: 700px) {
+  .graduation-term-columns[data-side="right"] {
+    display: none;
+  }
+}

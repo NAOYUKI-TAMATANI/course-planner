@@ -24,7 +24,10 @@ type PlannerContextValue = PlannerState & {
   ) => Promise<void>;
   saveDraftGrade: (enrollmentId: number, grade: Grade) => Promise<void>;
   advanceTerm: (
-    onSuccess: (result: AdvanceTermResponse) => void,
+    onSuccess: (
+      result: AdvanceTermResponse,
+      updatedSnapshot: PlannerSnapshot,
+    ) => void,
   ) => Promise<void>;
   setQualificationEnabled: (
     sourceId: string,
@@ -105,7 +108,10 @@ export const PlannerProvider = ({ children }: PlannerProviderProps) => {
 
   const runPlannerAction = async <Result,>(
     action: (api: CoursePlannerApi, snapshot: PlannerSnapshot) => Promise<Result>,
-    onSuccess?: (Result: Result) => void,
+    onSuccess?: (
+      result: Result,
+      updatedSnapshot: PlannerSnapshot,
+    ) => void,
     getErrorMessage?: (cause: unknown) => string,
   ): Promise<void> => {
     const api = window.coursePlanner;
@@ -127,7 +133,9 @@ export const PlannerProvider = ({ children }: PlannerProviderProps) => {
         isLoading: false,
         error: null,
       });
-      onSuccess?.(result);
+
+      // 操作結果と、確定後の最新データを呼出元へ渡す。
+      onSuccess?.(result, upDatedSnapshot);
     } catch (cause) {
       console.error("履修データの操作に失敗しました", cause);
       setActionError(
@@ -217,9 +225,7 @@ export const PlannerProvider = ({ children }: PlannerProviderProps) => {
   const saveDraftGrade = (enrollmentId: number, grade: Grade): Promise<void> =>
     runPlannerAction((api) => api.saveDraftGrade(enrollmentId, grade));
 
-  const advanceTerm = (
-    onSuccess: (result: AdvanceTermResponse) => void,
-  ): Promise<void> =>
+  const advanceTerm: PlannerContextValue["advanceTerm"] = (onSuccess) =>
     runPlannerAction((api) => api.advanceTerm(), onSuccess);
 
   const setQualificationEnabled: PlannerContextValue["setQualificationEnabled"] = (
