@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { usePlanner } from "@/components/PlannerProvider";
+import CatalogImportPanel from "@/components/CatalogImportPanel";
 
 export default function SettingPage() {
   const {
@@ -168,6 +169,7 @@ export default function SettingPage() {
         <p className="backup-feedback" role="status">{backupMessage}</p>
         {backupError && <p className="backup-feedback" role="alert">{backupError}</p>}
       </section>
+      <CatalogImportPanel disabled={!snapshot || isSaving || isBackingUp} />
     </main>
   );
 }

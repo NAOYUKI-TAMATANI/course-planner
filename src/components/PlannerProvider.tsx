@@ -2,7 +2,9 @@
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import type { CorrectionGrade, Grade, PlannerSnapshot, QualificationDisableResult } from "@/types/planners";
-import type { AdvanceTermResponse, CoursePlannerApi, RestoreBackupResult } from "@/types/desktop-api";
+import type {
+  AdvanceTermResponse, CoursePlannerApi, RestoreBackupResult, CatalogImportRequest, CatalogImportResult,
+} from "@/types/desktop-api";
 
 type PlannerState = {
   snapshot: PlannerSnapshot | null;
@@ -37,6 +39,9 @@ type PlannerContextValue = PlannerState & {
     onSuccess: () => void,
   ) => Promise<void>;
   restoreBackup: () => Promise<RestoreBackupResult | null>;
+  importCatalog: (
+    request: CatalogImportRequest,
+  ) => Promise<CatalogImportResult>;
 };
 
 type PlannerProviderProps = {
@@ -129,6 +134,30 @@ export const PlannerProvider = ({ children }: PlannerProviderProps) => {
         getErrorMessage?.(cause) ??
         "変更を反映できませんでした・画面を再読み込みして状態を確認してください。",
       );
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const importCatalog = async (
+    request: CatalogImportRequest,
+  ): Promise<CatalogImportResult> => {
+    const api = window.coursePlanner;
+    if (!api || isSaving) {
+      throw new Error("更新を開始できません。処理の完了を待ってください。");
+    }
+
+    setIsSaving(true);
+    setActionError(null);
+
+    try {
+      const result = await api.importCatalog(request);
+      setState({
+        snapshot: result.snapshot,
+        isLoading: false,
+        error: null,
+      });
+      return result;
     } finally {
       setIsSaving(false);
     }
@@ -228,7 +257,7 @@ export const PlannerProvider = ({ children }: PlannerProviderProps) => {
 
   return (
     <PlannerContext.Provider
-      value={{ ...state, isSaving, actionError, toggleBasketCourse, submitBasket, cancelEnrollment, clearBasket, saveDraftGrade, advanceTerm, correctGrade, setQualificationEnabled, restoreBackup }}>
+      value={{ ...state, isSaving, actionError, toggleBasketCourse, submitBasket, cancelEnrollment, clearBasket, saveDraftGrade, advanceTerm, correctGrade, setQualificationEnabled, restoreBackup, importCatalog }}>
       {children}
     </PlannerContext.Provider>
   );

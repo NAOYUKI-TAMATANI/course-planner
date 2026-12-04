@@ -69,6 +69,7 @@ const backupPatterns = {
   auto: /^auto-\d{8}T\d{9}Z-[0-9a-f-]{36}\.sqlite3$/i,
   migration: /^before-v[02]-\d{8}T\d{9}Z-[0-9a-f-]{36}\.sqlite3$/i,
   restore: /^before-restore-\d{8}T\d{9}Z-[0-9a-f-]{36}\.sqlite3$/i,
+  catalog: /^before-catalog-\d{8}T\d{9}Z-[0-9a-f-]{36}\.sqlite3$/i,
 };
 
 type BackupKind = keyof typeof backupPatterns;
@@ -77,7 +78,7 @@ export const isManagedBackupPath = (
   filePath: string,
   dataDirectory: string,
 ): boolean => {
-  for (const kind of ["auto", "migration", "restore"] as const) {
+  for (const kind of ["auto", "migration", "restore", "catalog"] as const) {
     if (!backupPatterns[kind].test(basename(filePath))) {
       continue;
     }

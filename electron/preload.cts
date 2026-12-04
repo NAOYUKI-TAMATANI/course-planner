@@ -5,6 +5,7 @@ const api: CoursePlannerApi = {
   isDesktop: true,
   getPlatform: () => ipcRenderer.invoke("app:get-platform"),
   getSnapshot: () => ipcRenderer.invoke("planner:get-snapshot"),
+  getCatalogImportContext: () => ipcRenderer.invoke("catalog:import-context"),
   saveBackup: () => ipcRenderer.invoke("backup:save"),
   restoreBackup: () => ipcRenderer.invoke("backup:restore"),
   enableQualification: (sourceId) =>
@@ -28,6 +29,8 @@ const api: CoursePlannerApi = {
       correctedGrade,
       reason,
     ),
+  importCatalog: (request) =>
+    ipcRenderer.invoke("catalog:import", request),
 };
 
 contextBridge.exposeInMainWorld("coursePlanner", api);

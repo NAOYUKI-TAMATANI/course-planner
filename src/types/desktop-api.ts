@@ -1,4 +1,5 @@
 import type { CorrectionGrade, Grade, PlannerSnapshot, QualificationDisableResult, AdvanceTermResult } from "./planners.js";
+import type { CatalogImportContext, CatalogImportChoice } from "./catalog-import-preview.js";
 
 export type BasketRegistrationResult = {
   registeredCount: number;
@@ -16,10 +17,28 @@ export type RestoreBackupResult = {
   warning: string | null;
 }
 
+export type CatalogImportRequest = {
+  bytes: Uint8Array;
+  expectedRevision: string;
+  choices: CatalogImportChoice[];
+}
+
+export type CatalogImportResult = {
+  batchId: string;
+  importedCount: number;
+  excludedCount: number;
+  requirementSetId: string;
+  removedBasketCourseNames: string[];
+  snapshot: PlannerSnapshot;
+  backupPath: string;
+  warning: string | null;
+}
+
 export type CoursePlannerApi = {
   readonly isDesktop: true;
   readonly getPlatform: () => Promise<string>;
   readonly getSnapshot: () => Promise<PlannerSnapshot>;
+  readonly getCatalogImportContext: () => Promise<CatalogImportContext>;
   readonly saveBackup: () => Promise<string | null>;
   readonly restoreBackup: () => Promise<RestoreBackupResult | null>;
   readonly enableQualification: (sourceId: string) => Promise<string[]>;
@@ -37,4 +56,7 @@ export type CoursePlannerApi = {
     correctedGrade: CorrectionGrade,
     reason: string,
   ) => Promise<void>;
+  readonly importCatalog: (
+    request: CatalogImportRequest,
+  ) => Promise<CatalogImportResult>;
 };

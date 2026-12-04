@@ -1,0 +1,25 @@
+{
+  "formatVersion": 1,
+  "sourceName": "動作確認用サンプル",
+  "admissionYear": 2027,
+  "faculty": "情報マネジメント学部",
+  "courses": [
+    {
+      "importKey": "sample-literacy",
+      "courseCode": null,
+      "name": "アカデミックリテラシー",
+      "faculty": "共通科目",
+      "majorCategory": "教養基礎科目",
+      "subCategory": "情報リテラシー",
+      "units": 1,
+      "minimumYear": 1,
+      "method": "メディア",
+      "gradBucket": "教養基礎",
+      "active": true,
+      "offeringsConfirmed": true,
+      "quarters": [1, 2, 3, 4],
+      "prerequisiteGroups": []
+    }
+  ],
+  "requirementSet": null
+}

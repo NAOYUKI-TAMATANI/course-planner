@@ -8,6 +8,8 @@ import type { RestoreBackupResult } from "../src/types/desktop-api.js";
 import { prepareRestoreCandidate } from "./database-restore.js";
 import { openPlannerDatabase } from "./database-startup.js";
 import { devServerUrl, productionUrl, isTrustedPageUrl, registerAppProtocol } from "./app-protocol.js";
+import { readCatalogImportContext } from "./catalog-import-context.js";
+import { importCatalogWithBackup } from "./catalog-import-service.js";
 
 const staticMode = app.isPackaged || process.argv.includes("--static");
 const windowUrl = staticMode ? productionUrl : devServerUrl;
@@ -27,6 +29,7 @@ protocol.registerSchemesAsPrivileged([
 let mainWindow: BrowserWindow | null = null;
 let pendingBackup: Promise<void> | null = null;
 let isRestoring = false;
+let isImporting = false;
 
 const getAutomaticBackupDirectory = (): string =>
   join(app.getPath("userData"), "auto-backups");
@@ -74,6 +77,10 @@ const assertTrustedSender = (event: IpcMainInvokeEvent): void => {
     !isTrustedPageUrl(senderFrame.url, staticMode)
   ) {
     throw new Error("許可されていない画面からの呼び出しです。");
+  }
+
+  if (isImporting) {
+    throw new Error("科目情報を更新中でsy。完了までお待ちください。");
   }
 
   if (isRestoring) {
@@ -194,6 +201,28 @@ if (!hasLock) {
     ipcMain.handle("planner:get-snapshot", (event) => {
       assertTrustedSender(event);
       return readPlannerSnapshot();
+    });
+
+    ipcMain.handle("catalog:import-context", (event) => {
+      assertTrustedSender(event);
+      return readCatalogImportContext();
+    });
+
+    ipcMain.handle("catalog:import", async (event, request: unknown) => {
+      assertTrustedSender(event);
+      isImporting = true;
+
+      try {
+        return await queueBackup(() =>
+          importCatalogWithBackup(
+            getDatabase(),
+            app.getPath("userData"),
+            request,
+          ),
+        );
+      } finally {
+        isImporting = false;
+      }
     });
 
     ipcMain.handle("backup:save", async (event): Promise<string | null> => {
