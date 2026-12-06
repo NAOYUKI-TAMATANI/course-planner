@@ -5,6 +5,7 @@ import { usePlanner } from "@/components/PlannerProvider";
 import { getCourseRestriction } from "@/lib/course-eligibility";
 import GraduationProgressPanel from "@/components/GraduationProgressPanel";
 
+// 科目区分の絞り込みボタンに表示する選択肢。
 const categoryFilters = [
   "すべて",
   "教養基礎科目",
@@ -17,12 +18,17 @@ const categoryFilters = [
   "外国語科目",
 ];
 
+// 履修登録画面。科目の絞り込みと、履修カゴへの追加・登録を扱う。
 export default function RegistrationPage() {
   const { snapshot, isLoading, error, isSaving, actionError, toggleBasketCourse, submitBasket, clearBasket } = usePlanner();
   const catalog = snapshot?.catalog ?? [];
+
+  // 履修中の科目IDをまとめ、画面からの重複登録を防ぐ。
   const registeredCourseIds = new Set(
     snapshot?.currentEnrollments.map((enrollment) => enrollment.courseId) ?? [],
   );
+
+  // カゴの科目情報をそろえ、科目一覧と合計単位の表示に使う。
   const basketCourses = (snapshot?.basketCourseIds ?? [])
     .map((courseId) => catalog.find((course) => course.id === courseId))
     .filter((course) => course !== undefined);
@@ -32,10 +38,12 @@ export default function RegistrationPage() {
     0,
   );
 
+  // 選択した学年・科目区分・検索語を、画面内の状態として保持する。
   const [selectedYear, setSelectedYear] = useState("all");
   const [selectedCategory, setSelectedCategory] = useState("すべて");
   const [searchText, setSearchText] = useState("");
 
+  // 検索語を整え、年次・開講Q・前提科目などの受講条件を満たす候補を抽出する。
   const normalizedSearch = searchText.trim().toLowerCase();
   const eligibleCourses =
     snapshot === null
@@ -44,6 +52,7 @@ export default function RegistrationPage() {
         (course) => getCourseRestriction(course.id, snapshot) === null,
       );
 
+  // 受講可能な候補を、学年・科目区分・科目名でさらに絞り込む。
   const filteredCourses = eligibleCourses.filter(
     (course) => {
       const matchesYear =
@@ -65,6 +74,7 @@ export default function RegistrationPage() {
 
   return (
     <main>
+      {/* 卒業要件と確定済みの取得単位から、進捗表を表示する。 */}
       {snapshot && (
         <GraduationProgressPanel
           graduation={snapshot.graduationRequirements}
@@ -86,19 +96,25 @@ export default function RegistrationPage() {
           </span>
         </div>
 
-        <label className="year-filter">
-          学年
-          <select
-            value={selectedYear}
-            onChange={(event) => setSelectedYear(event.target.value)}
-          >
-            <option value="all">すべて</option>
-            <option value="1">1年次</option>
-            <option value="2">2年次</option>
-            <option value="3">3年次</option>
-            <option value="4">4年次</option>
-          </select>
-        </label>
+        <div className="year-filter">
+          <span id="year-filter-label">学年</span>
+          <div
+            className="year-filter-options"
+            role="group"
+            aria-labelledby="year-filter-label">
+            {["all", "1", "2", "3", "4",].map((year) => (
+              <button
+                key={year}
+                type="button"
+                className="year-filter-button"
+                aria-pressed={selectedYear === year}
+                onClick={() => setSelectedYear(year)}
+              >
+                {year === "all" ? "すべて" : `${year}年次`}
+              </button>
+            ))}
+          </div>
+        </div>
 
         <div className="catalog-filters">
           <div
@@ -132,6 +148,7 @@ export default function RegistrationPage() {
           />
         </div>
 
+        {/* 読み込み状況と、データ取得・操作時のエラーを表示する。 */}
         {isLoading && (
           <p className="catalog-empty" role="status">
             科目データを読み込んでいます。
@@ -150,6 +167,7 @@ export default function RegistrationPage() {
           </p>
         )}
 
+        {/* 科目カードと、カゴの選択状態に応じたボタンを表示する。 */}
         <div className="course-grid">
           {filteredCourses.map((course) => {
             const isInBasket =
@@ -195,6 +213,7 @@ export default function RegistrationPage() {
         )}
       </section>
 
+      {/* カゴに科目がある場合に、科目数・合計単位と登録操作を表示する。 */}
       {basketCourses.length > 0 && (
         <aside className="basket-panel" aria-labelledby="basket-title">
           <div className="basket-heading">
@@ -225,6 +244,7 @@ export default function RegistrationPage() {
             className="basket-register-button"
             disabled={isSaving}
             onClick={() => {
+              // 確認で了承された場合だけ、カゴの科目を履修登録する。
               if (window.confirm(`${basketCourses.length}科目を履修登録しますか？`)) {
                 void submitBasket()
               }

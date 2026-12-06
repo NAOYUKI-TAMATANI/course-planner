@@ -16,6 +16,7 @@ export default function CatalogRequirementPreview({ data, context }: Props) {
     data.courses.map((course) => [course.importKey, course.name]),
   );
 
+  // 更新前・更新後の卒業要件を、親区分や対象科目名を含む共通の表示形式にそろえる。
   const versions = [
     {
       label: "更新前",

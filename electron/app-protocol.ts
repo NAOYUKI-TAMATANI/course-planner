@@ -6,6 +6,7 @@ import { extname, isAbsolute, relative, resolve, sep } from "node:path";
 export const devServerUrl = "http://127.0.0.1:3000";
 export const productionUrl = "planner://app/";
 
+// 開発版・配布版それぞれで、アプリ自身の画面URLかを確認する。
 export const isTrustedPageUrl = (value: string, staticMode: boolean): boolean => {
   try {
     const actual = new URL(value);
@@ -18,6 +19,7 @@ export const isTrustedPageUrl = (value: string, staticMode: boolean): boolean =>
   }
 };
 
+// URLをout内のファイルパスに変換し、範囲外へのアクセスを拒否する。
 export const resolveAppFile = (outDirectory: string, value: string): string | null => {
   if (!isTrustedPageUrl(value, true)) return null;
   try {
@@ -54,6 +56,7 @@ const contentTypes: Record<string, string> = {
   ".woff2": "font/woff2",
 };
 
+// HTML内の埋め込みスクリプトをハッシュで許可するセキュリティ設定（CSP）を作る。
 const createCsp = (html: string): string => {
   const hashes = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)]
     .filter((match) => match[1].length > 0)
@@ -73,6 +76,7 @@ const createCsp = (html: string): string => {
   ].join("; ");
 };
 
+// planner://へのアクセスに、配布版のHTML・CSS・画像などを返す。
 export const registerAppProtocol = (outDirectory: string): void => {
   protocol.handle("planner", async (request) => {
     const filePath = resolveAppFile(outDirectory, request.url);

@@ -7,6 +7,7 @@ import {
 import { calculateGpa } from "../dist-electron/src/lib/gpa.js";
 import { createTestDatabase } from "./helpers/database.mjs";
 
+// 指定した科目を履修登録し、履修記録のIDを返す。
 const register = (courseId) => {
   addCourseToBasket(courseId);
   assert.equal(registerBasketCourses(), 1);
@@ -17,6 +18,7 @@ const register = (courseId) => {
   return enrollment.id;
 };
 
+// 履修登録から学期更新まで進め、訂正テスト用の確定済み成績を作る。
 const finish = (courseId, grade) => {
   const id = register(courseId);
   saveDraftGrade(id, grade);

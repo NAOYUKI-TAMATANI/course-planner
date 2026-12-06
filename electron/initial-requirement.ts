@@ -1,3 +1,4 @@
+// 卒業要件1区分の必要単位数・判定種別・表示情報を表す型。
 type InitialRequirement = {
   ruleKey: string;
   majorLabel: string;
@@ -7,9 +8,11 @@ type InitialRequirement = {
   badge: string;
   kind: "total" | "category" | "core" | "field" | "free";
   parentRuleKey?: string;
+  // falseは表の独立行を非表示にし、省略時は表示する。
   displayRow?: boolean;
 };
 
+// 初期登録する卒業要件。6つの表示区分と、合計・分野別内訳のルールを定義する。
 export const initialRequirements: InitialRequirement[] = [
   {
     ruleKey: "basic",
@@ -67,7 +70,7 @@ export const initialRequirements: InitialRequirement[] = [
     kind: "free",
   },
 
-    {
+  {
     ruleKey: "total",
     majorLabel: "",
     categoryLabel: "合計",
@@ -77,7 +80,7 @@ export const initialRequirements: InitialRequirement[] = [
     kind: "total",
     displayRow: false,
   },
-    {
+  {
     ruleKey: "field_0",
     majorLabel: "専門",
     categoryLabel: "情報システム",
@@ -88,7 +91,7 @@ export const initialRequirements: InitialRequirement[] = [
     parentRuleKey: "major",
     displayRow: false,
   },
-    {
+  {
     ruleKey: "field-1",
     majorLabel: "専門",
     categoryLabel: "マネジメント",
@@ -99,7 +102,7 @@ export const initialRequirements: InitialRequirement[] = [
     parentRuleKey: "major",
     displayRow: false,
   },
-    {
+  {
     ruleKey: "field-2",
     majorLabel: "専門",
     categoryLabel: "情報社会とデータサイエンス",
@@ -110,7 +113,7 @@ export const initialRequirements: InitialRequirement[] = [
     parentRuleKey: "major",
     displayRow: false,
   },
-    {
+  {
     ruleKey: "field-3",
     majorLabel: "専門",
     categoryLabel: "指定演習",

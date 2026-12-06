@@ -1,3 +1,4 @@
+// JSONの値の型・範囲・必須項目を検査し、不正な場合は項目名付きのエラーを出す。
 export const readObject = (
   value: unknown,
   label: string,

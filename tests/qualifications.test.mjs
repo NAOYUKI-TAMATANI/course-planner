@@ -9,6 +9,7 @@ import { createTestDatabase } from "./helpers/database.mjs";
 
 const qualificationId = "qualification-boki-3";
 
+// テストの準備で使う履修登録と成績確定を、共通処理にまとめる。
 const register = (courseId) => {
   addCourseToBasket(courseId);
   assert.equal(registerBasketCourses(), 1);
@@ -26,6 +27,7 @@ const finish = (courseId, grade) => {
   return id;
 };
 
+// 資格取消時の影響を検証するため、c004に前提科目を追加する。
 const addPrerequisite = (connection, prerequisiteId = "c149") => {
   connection.prepare(
     "INSERT INTO course_prerequisites (course_id, prerequisite_id, group_no) VALUES ('c004', ?, 1)",

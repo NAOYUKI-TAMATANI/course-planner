@@ -15,6 +15,7 @@ type RestoreCandidateInfo = {
   quarter: number;
 };
 
+// 復元候補の検査：DB構造・整合性・現在の学期・版番号を確認する。
 const validateRestoreData = (
   connection: Database.Database,
 ): Omit<RestoreCandidateInfo, "version"> => {
@@ -50,6 +51,7 @@ export const validateRestoreCandidate = (
   return { version, ...validateRestoreData(connection) };
 };
 
+// 版2から版3への移行：旧構造の見本で検査し、作業用DBを更新する。
 const createVersion2Reference = (reference: Database.Database): void => {
   createTables(reference);
 
@@ -117,6 +119,7 @@ type PreparedRestore = {
 
 const sqliteSidecars = ["-wal", "-shm", "-journal"];
 
+// 移行前の旧版DBをそのまま退避し、保存先を返す。
 const saveBeforeMigration = async (
   workingPath: string,
   dataDirectory: string,
@@ -144,6 +147,7 @@ const saveBeforeMigration = async (
   }
 };
 
+// 選択ファイルのコピーで検査・必要な移行・カゴ整理を行い、復元用データを準備する。
 export const prepareRestoreCandidate = async (
   selectedPath: string,
   dataDirectory: string,

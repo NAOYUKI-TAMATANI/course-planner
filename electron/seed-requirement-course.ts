@@ -2,6 +2,7 @@ import type Database from "better-sqlite3";
 import catalogRows from "./data/catalog.json";
 import { initialRequirements } from "./initial-requirement";
 
+// 専門基礎の必修30科目として扱う、科目IDの一覧。
 const coreCourseIds = [
   "c097", "c098", "c099", "c100", "c101",
   "c102", "c103", "c104", "c105", "c106",
@@ -11,6 +12,7 @@ const coreCourseIds = [
   "c122", "c123", "c124", "c125", "c126",
 ];
 
+// 必修30科目を、指定された卒業要件版に対応付けて登録する。
 export const seedCoreRequirementCourses = (
   connection: Database.Database,
   requirementSetId: string
@@ -35,6 +37,7 @@ export const seedCoreRequirementCourses = (
   }
 }
 
+// 必修30科目の区分以外は、分類や科目IDの条件から対象科目を選んで登録する。
 export const seedOtherRequirementCourses = (
   connection: Database.Database,
   requirementSetId: string

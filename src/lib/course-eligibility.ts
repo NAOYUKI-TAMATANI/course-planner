@@ -1,6 +1,7 @@
 import type { PlannerSnapshot } from "../types/planners.js";
 import type { CoursePrerequisite } from "../types/course.js";
 
+// 同じグループ内は「いずれか」、グループ間は「すべて」の条件で前提科目の取得を確認する。
 export const meetsCoursePrerequisites = (
   courseId: string,
   coursePrerequisites: readonly CoursePrerequisite[],
@@ -22,6 +23,7 @@ export const meetsCoursePrerequisites = (
   );
 };
 
+// 受講条件を確認し、受講できない場合は理由、できる場合はnullを返す。
 export const getCourseRestriction = (
   courseId: string,
   snapshot: PlannerSnapshot,

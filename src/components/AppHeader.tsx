@@ -4,15 +4,19 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { usePlanner } from "@/components/PlannerProvider";
 
+// 全画面共通のヘッダー。現在の学期と画面切替メニューを表示する。
 export default function AppHeader() {
+  // 表示中のURLを取得し、選択中のメニューの判定に使う。
   const pathName = usePathname();
-  const { snapshot }= usePlanner();
+  // 共通の履修データから、現在の年次とQを読み取る。
+  const { snapshot } = usePlanner();
   const currentTerm = snapshot?.currentTerm;
 
   return (
     <header className="app-header">
       <div className="app-name">履修管理アプリ</div>
 
+      {/* 現在の学期を表示し、データの取得前は「-」を表示する。 */}
       <p className="current-term">
         現在の学期：
         {currentTerm
@@ -21,6 +25,7 @@ export default function AppHeader() {
         }
       </p>
 
+      {/* 選択中のメニューを強調し、読み上げでも現在の画面を伝える。 */}
       <nav aria-label="メインメニュー">
         <ul className="nav-list">
           <li>

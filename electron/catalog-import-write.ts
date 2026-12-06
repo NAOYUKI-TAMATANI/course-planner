@@ -6,6 +6,7 @@ import { readCatalogImportContext } from "./catalog-import-context.js";
 import { prepareCatalogImportPlan } from "./catalog-import-plan.js";
 import { cleanRestoredBasket, readPlannerSnapshot } from "./planner-repository.js";
 
+// 確認時点のデータと照合し、取り込み全体を1つのトランザクションで反映する。
 export const commitCatalogImport = (
   connection: Database.Database,
   data: CatalogImportDocument,
@@ -39,6 +40,7 @@ export const commitCatalogImport = (
       data.courses.length - plan.courses.length,
     );
 
+    // 科目の基本情報・開講Q・前提科目を、新規登録または更新する。
     const saveCourse = connection.prepare(`
       INSERT INTO courses (
         id, course_code, name, faculty, category, major_category, subcategory,
@@ -110,6 +112,7 @@ export const commitCatalogImport = (
     let requirementSetId =
       context.snapshot.graduationRequirements.requirementSet.id;
 
+    // 卒業要件は新しいセットとして保存し、使用する要件を切り替える。
     if (data.requirementSet) {
       const set = data.requirementSet;
       requirementSetId = `requirements-${randomUUID()}`;
@@ -182,6 +185,7 @@ export const commitCatalogImport = (
       ).run(requirementSetId);
     }
 
+    // 更新後に受講できない科目をカゴから外し、DBの参照関係を最終確認する。
     const removedBasketCourseNames = cleanRestoredBasket(connection);
 
     if (connection.prepare("PRAGMA foreign_key_check").all().length > 0) {

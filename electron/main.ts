@@ -11,9 +11,11 @@ import { devServerUrl, productionUrl, isTrustedPageUrl, registerAppProtocol } fr
 import { readCatalogImportContext } from "./catalog-import-context.js";
 import { importCatalogWithBackup } from "./catalog-import-service.js";
 
+// 配布版や--static起動では同梱画面を使い、それ以外は開発サーバーを使う。
 const staticMode = app.isPackaged || process.argv.includes("--static");
 const windowUrl = staticMode ? productionUrl : devServerUrl;
 
+// アプリ内画面用のplanner://を、必要な通信機能とともに起動完了前に登録する。
 protocol.registerSchemesAsPrivileged([
   {
     scheme: "planner",
@@ -26,18 +28,22 @@ protocol.registerSchemesAsPrivileged([
   },
 ]);
 
+// メイン画面・バックアップの完了待ち・復元と取り込みの実行状態を管理する。
 let mainWindow: BrowserWindow | null = null;
 let pendingBackup: Promise<void> | null = null;
 let isRestoring = false;
 let isImporting = false;
 
+// アプリ専用の保存先から、自動バックアップ用フォルダーの場所を求める。
 const getAutomaticBackupDirectory = (): string =>
   join(app.getPath("userData"), "auto-backups");
 
+// バックアップ・復元・取り込みを順番に実行し、同時実行を避ける。
 const queueBackup = <Result,>(
   save: () => Promise<Result>,
 ): Promise<Result> => {
   const current = (pendingBackup ?? Promise.resolve()).then(save, save);
+  // 次の処理や終了待ちを続けられるよう、成功・失敗を同じ完了通知にまとめる。
   const completion = current.then(
     () => undefined,
     () => undefined,
@@ -53,6 +59,7 @@ const queueBackup = <Result,>(
   return current;
 };
 
+// 自動バックアップを実行し、失敗時は画面へ渡す注意文に変換する。
 const getAutomaticBackupWarning = async (): Promise<string | null> => {
   try {
     await queueBackup(() =>
@@ -65,6 +72,7 @@ const getAutomaticBackupWarning = async (): Promise<string | null> => {
   }
 };
 
+// 許可したメイン画面からの要求か確認し、復元・取り込み中の操作も拒否する。
 const assertTrustedSender = (event: IpcMainInvokeEvent): void => {
   const senderFrame = event.senderFrame;
 
@@ -80,7 +88,7 @@ const assertTrustedSender = (event: IpcMainInvokeEvent): void => {
   }
 
   if (isImporting) {
-    throw new Error("科目情報を更新中でsy。完了までお待ちください。");
+    throw new Error("科目情報を更新中です。完了までお待ちください。");
   }
 
   if (isRestoring) {
@@ -88,6 +96,7 @@ const assertTrustedSender = (event: IpcMainInvokeEvent): void => {
   }
 };
 
+// 科目IDが、空でない文字列か確認する。
 const requireCourseId = (courseId: unknown): string => {
   if (typeof courseId !== "string" || courseId.trim() === "") {
     throw new Error("科目IDを指定してください。");
@@ -96,6 +105,7 @@ const requireCourseId = (courseId: unknown): string => {
   return courseId;
 };
 
+// 履修記録IDが、正の整数かつ正確に扱える数値の範囲内か確認する。
 const requireEnrollmentId = (enrollmentId: unknown): number => {
   if (
     typeof enrollmentId !== "number" ||
@@ -108,6 +118,7 @@ const requireEnrollmentId = (enrollmentId: unknown): number => {
   return enrollmentId;
 };
 
+// 成績訂正で使う評価を、S・A・B・C・Nに限定する。
 const requireCorrectionGrade = (grade: unknown): CorrectionGrade => {
   const validGrade = gradeValues.find((value) => value === grade);
 
@@ -118,6 +129,7 @@ const requireCorrectionGrade = (grade: unknown): CorrectionGrade => {
   return validGrade;
 };
 
+// 初期サイズ・最小サイズ・背景色を指定して、メインウィンドウを作成する。
 const createWindow = (): void => {
   mainWindow = new BrowserWindow({
     width: 1280,
@@ -126,6 +138,7 @@ const createWindow = (): void => {
     minHeight: 600,
     title: "履修管理アプリ",
     backgroundColor: "#f7f5f1",
+    // 画面側の実行環境を分離し、必要な機能をpreload経由で使う構成にする。
     webPreferences: {
       preload: join(__dirname, "preload.cjs"),
       nodeIntegration: false,
@@ -134,25 +147,30 @@ const createWindow = (): void => {
     }
   });
 
+  // 新しいウィンドウの作成と、許可していないURLへの移動を禁止する。
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   mainWindow.webContents.on("will-navigate", (event, url) => {
     if (!isTrustedPageUrl(url, staticMode)) event.preventDefault();
   });
   console.log("[App] 画面:", windowUrl);
+  // 起動先の画面を読み込み、読み込みに失敗した場合はログに残す。
   mainWindow.loadURL(windowUrl).catch((error) => {
     console.error("画面の読み込みに失敗しました:", error);
   });
 
+  // 閉じたウィンドウへの参照を解除する。
   mainWindow.on("closed", () => {
     mainWindow = null;
   });
 }
 
+// 多重起動を防ぐため起動権を取得し、取得できないプロセスは終了する。
 const hasLock = app.requestSingleInstanceLock();
 
 if (!hasLock) {
   app.quit();
 } else {
+  // 二重起動の要求を受けたら、既存画面を前面に出す。画面がなければ作成する。
   app.on("second-instance", () => {
     if (!mainWindow) {
       createWindow();
@@ -167,12 +185,16 @@ if (!hasLock) {
     mainWindow.focus();
   });
 
+  // Electronの起動完了後に、画面の配信・DB・操作受付を準備する。
   app.whenReady().then(async () => {
     try {
+      // 同梱HTMLをplanner://から表示できるよう、読み込み処理を登録する。
       if (staticMode) {
         registerAppProtocol(join(app.getAppPath(), "out"));
       }
+      // DBを準備し、必要なら初期作成や旧形式からの移行を行う。
       const startupWarning = await openPlannerDatabase();
+      // 起動を続けられる注意事項を、確認ダイアログでユーザーに伝える。
       if (startupWarning) {
         await dialog.showMessageBox({
           type: "warning",
@@ -181,6 +203,7 @@ if (!hasLock) {
         });
       }
 
+      // 起動時の科目数と現在の学期を取得し、動作確認用のログに残す。
       const snapshot = readPlannerSnapshot();
 
       console.log(
@@ -188,11 +211,13 @@ if (!hasLock) {
       );
 
     } catch (error) {
+      // 起動準備に失敗した場合は、ログを残してアプリを終了する。
       console.log("[DB] 初期化に失敗しました:", error);
       app.quit();
       return;
     }
 
+    // 画面からの要求を受け取り、呼び出し元を確認して各処理へ渡す。
     ipcMain.handle("app:get-platform", (event) => {
       assertTrustedSender(event);
       return process.platform;
@@ -257,7 +282,7 @@ if (!hasLock) {
       return filePath;
     });
 
-
+    // 検査・確認後、現在のDBを退避してバックアップを復元する。
     ipcMain.handle(
       "backup:restore",
       async (event): Promise<RestoreBackupResult | null> => {
@@ -346,7 +371,7 @@ if (!hasLock) {
       },
     );
 
-
+    // 資格・カゴ・履修・成績の変更を受け付け、履修登録・学期更新後は自動バックアップする。
     ipcMain.handle("qualification:enable", (event, sourceId: unknown) => {
       assertTrustedSender(event);
 
@@ -442,6 +467,7 @@ if (!hasLock) {
 
     createWindow();
 
+    // 画面の再表示と、OSに応じたアプリの終了動作を管理する。
     app.on("activate", () => {
       if (BrowserWindow.getAllWindows().length === 0) {
         createWindow();
@@ -455,6 +481,7 @@ if (!hasLock) {
     }
   });
 
+  // 終了前にバックアップの完了を待ち、終了時にDB接続を閉じる。
   app.on("will-quit", () => {
     closeDatabase();
   });

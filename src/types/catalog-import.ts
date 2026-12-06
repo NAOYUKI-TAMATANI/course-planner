@@ -1,5 +1,6 @@
 import type { GraduationRequirement } from "./planners.js";
 
+// 取り込む1科目の情報。開講Qや前提科目も含む。
 export type CatalogImportCourse = {
   importKey: string;
   courseCode: string | null;
@@ -17,6 +18,7 @@ export type CatalogImportCourse = {
   prerequisiteGroups: string[][];
 };
 
+// 卒業要件の各ルールと、それらをまとめた要件セットの形式。
 export type CatalogImportRule = {
   ruleKey: string;
   majorLabel: string;
@@ -38,6 +40,7 @@ export type CatalogImportRequirementSet = {
   rules: CatalogImportRule[];
 };
 
+// JSONファイル全体の形式。卒業要件を更新しない場合はrequirementSetをnullにする。
 export type CatalogImportDocument = {
   formatVersion: 1;
   sourceName: string;

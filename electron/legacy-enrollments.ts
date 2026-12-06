@@ -2,6 +2,7 @@ import type Database from "better-sqlite3";
 import { gradeValues, type Grade } from "../src/types/planners.js";
 import type { LegacyData } from "./legacy-data.js";
 
+// 旧アプリの科目IDを、現在の科目IDへ読み替えるための対応表。
 const courseAliases = new Map<string, string>([
   ["prog-practice-1", "c099"],
   ["prog-practice-2", "c100"],
@@ -12,6 +13,7 @@ const courseAliases = new Map<string, string>([
   ["intro-programming", "c097"],
 ]);
 
+// 旧データの文字列・整数・科目ID・評価を検査し、移行に使える形へ変換する。
 export const legacyText = (value: unknown, label: string): string => {
   if (typeof value !== "string" || value.trim() === "") {
     throw new Error(`旧データの${label}が不正です。`);
@@ -57,6 +59,7 @@ type AttemptInput = {
   grade: unknown;
 };
 
+// 旧形式のF履歴・取得済み・履修中の記録を、現在の形式へ変換して登録する。
 export const importLegacyEnrollments = (
   connection: Database.Database,
   data: LegacyData,
@@ -105,6 +108,7 @@ export const importLegacyEnrollments = (
       )
     `);
 
+    // 履修回数・学期・仮成績を整え、旧科目名と単位数を保って1件ずつ登録する。
     const append = (
       row: AttemptInput,
       status: "failed" | "acquired" | "enrolled",
@@ -165,14 +169,14 @@ export const importLegacyEnrollments = (
     }
 
     const acquired = data.enrollments
-    .filter((row) => row.status === "acquired")
-    .map((row, index) => ({
-      row,
-      order: row.acquiredOrder === null
-        ? index
-        : legacyInteger(row.acquiredOrder, "取得順序", 0),
-    }))
-    .sort((a, b) => a.order - b.order);
+      .filter((row) => row.status === "acquired")
+      .map((row, index) => ({
+        row,
+        order: row.acquiredOrder === null
+          ? index
+          : legacyInteger(row.acquiredOrder, "取得順序", 0),
+      }))
+      .sort((a, b) => a.order - b.order);
 
     for (const { row } of acquired) {
       append(row, "acquired", row.acquiredTerm ?? row.attemptTerm);

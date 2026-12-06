@@ -1,18 +1,29 @@
-{
-  "compilerOptions": {
-    "target": "ES2022",
-    "module": "NodeNext",
-    "moduleResolution": "NodeNext",
-    "resolveJsonModule": true,
-    "rootDir": ".",
-    "outDir": "dist-electron",
-    "strict": true,
-    "esModuleInterop": true,
-    "skipLibCheck": true,
-    "noEmitOnError": true,
-    "types": ["node"],
-    "rewriteRelativeImportExtensions": true
-  },
-  "include": ["electron/**/*.ts", "electron/**/*.cts", "src/lib/**/*.ts"],
-  "exclude": ["node_modules", "dist-electron"],
-}
+  // Electron本体と共有ロジックを、実行用JavaScriptとしてdist-electronへ書き出す。
+  {
+    "compilerOptions": {
+      "target": "ES2022",
+      "module": "NodeNext",
+      "moduleResolution": "NodeNext",
+      "resolveJsonModule": true,
+      "rootDir": ".",
+      "outDir": "dist-electron",
+      "strict": true,
+      "esModuleInterop": true,
+      "skipLibCheck": true,
+      "noEmitOnError": true,
+      "types": [
+        "node"
+      ],
+      // .tsなどの相対参照を、出力先の.jsなどへ書き換える。
+      "rewriteRelativeImportExtensions": true
+    },
+    "include": [
+      "electron/**/*.ts",
+      "electron/**/*.cts",
+      "src/lib/**/*.ts"
+    ],
+    "exclude": [
+      "node_modules",
+      "dist-electron"
+    ],
+  }

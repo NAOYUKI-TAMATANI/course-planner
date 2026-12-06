@@ -1,6 +1,7 @@
 import type Database from "better-sqlite3";
 import { validateLegacyDatabase } from "./legacy-schema.js";
 
+// 旧DBの値はunknownとして受け取り、後続の移行処理で内容を検査する。
 type LegacyCourse = {
   id: unknown;
   name: unknown;
@@ -43,6 +44,7 @@ export type LegacyData = {
   settings: LegacySetting[];
 };
 
+// 旧形式の構造を検査し、科目・履修・仮成績・履歴・設定を一括で読み出す。
 export const readLegacyData = (
   connection: Database.Database,
 ): LegacyData => {
@@ -96,7 +98,7 @@ export const readLegacyData = (
       `)
       .all();
 
-      return { courses, enrollments, drafts, history, settings };
+    return { courses, enrollments, drafts, history, settings };
   });
 
   return read();

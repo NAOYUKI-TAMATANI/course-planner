@@ -1,5 +1,6 @@
 import type { Course, CourseOffering, CoursePrerequisite } from "./course.js";
 
+// 学期番号・年度・年次・Q・確定状態を表す型。
 export type Term = {
   id: number;
   termNo: number;
@@ -9,6 +10,7 @@ export type Term = {
   closedAt: string | null;
 };
 
+// 成績評価と、GPA計算・履修状況・成績訂正に使う情報の型。
 export const gradeValues = ["S", "A", "B", "C", "N", "F"] as const;
 export type Grade = (typeof gradeValues)[number];
 export type CorrectionGrade = Exclude<Grade, "F">;
@@ -59,6 +61,7 @@ export type GradeCorrection = {
   quarter: number | null;
 };
 
+// 卒業要件の設定・対象科目・取得単位の進捗を表す型。
 export type GraduationRequirementSet = {
   id: string;
   name: string
@@ -66,6 +69,7 @@ export type GraduationRequirementSet = {
   provisional: 0 | 1;
 };
 
+// 資格認定の設定・履歴と、認定取消や学期更新の結果を表す型。
 export type GraduationRequirement = {
   id: string;
   ruleKey: string
@@ -127,6 +131,7 @@ export type QualificationRevocation = {
   revokedAt: string;
 };
 
+// 科目・学期・履修・成績・卒業要件など、画面へ渡すデータ一式をまとめる型。
 export type PlannerSnapshot = {
   graduationRequirements: GraduationRequirements;
   catalog: Course[];

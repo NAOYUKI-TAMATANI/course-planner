@@ -7,6 +7,7 @@ import { getCourseRestriction, meetsCoursePrerequisites } from "../src/lib/cours
 import { calculateGraduationProgress } from "../src/lib/graduation-progress.js";
 import type Database from "better-sqlite3";
 
+// 適用中の卒業要件と、各区分・対象科目をDBから読み出す。
 const readGraduationRequirements = (
   connection: Database.Database = getDatabase(),
 ): GraduationRequirements => {
@@ -64,6 +65,7 @@ const readGraduationRequirements = (
   return { requirementSet, requirements, requirementCourses };
 };
 
+// 資格の有効状態と、認定対象になる科目をDBから読み出す。
 const readQualificationSettings = (
   connection: Database.Database = getDatabase(),
 ): QualificationSetting[] => {
@@ -96,6 +98,7 @@ const readQualificationSettings = (
   }));
 };
 
+// 科目・履修・成績・履歴を読み取り、卒業進捗を含めた画面用データにまとめる。
 export const readPlannerSnapshot = (
   connection: Database.Database = getDatabase(),
 ): PlannerSnapshot => {
@@ -291,6 +294,7 @@ export const readPlannerSnapshot = (
   };
 };
 
+// カゴ操作：受講条件・重複の確認と、科目の追加・個別削除。
 const assertCourseCanBeRegistered = (
   courseId: string,
   snapshot: PlannerSnapshot,
@@ -345,6 +349,7 @@ export const removeCourseFromBasket = (
     .run(courseId);
 };
 
+// 資格認定：ON/OFFの切替、N評価の付与・取消と、前提科目への影響確認。
 export const grantEnabledQualificationCredits = (
   connection: Database.Database = getDatabase(),
 ): string[] => {
@@ -495,6 +500,7 @@ export const disableQualification = (
   return disable.immediate();
 };
 
+// カゴの全消去と一括履修登録。登録できない科目があれば、登録全体を取り消す。
 export const clearCourseBasket = (): void => {
   const connection = getDatabase();
   connection.prepare("DELETE FROM course_basket").run();
@@ -561,6 +567,7 @@ export const registerBasketCourses = (): number => {
   return register.immediate();
 };
 
+// 未確定の履修操作：現在の学期の登録解除と、仮成績の保存。
 export const cancelEnrollment = (enrollmentId: number): string[] => {
   const connection = getDatabase();
 
@@ -612,6 +619,7 @@ export const saveDraftGrade = (enrollmentId: number, grade: Grade): void => {
   }
 };
 
+// 仮成績の確定・学期更新・N認定・カゴ整理を、一括で行う。
 export const advanceTerm = (): AdvanceTermResult => {
   const connection = getDatabase();
 
@@ -697,7 +705,7 @@ export const advanceTerm = (): AdvanceTermResult => {
   return advance.immediate();
 };
 
-
+// 訂正履歴を追加し、DBの連動処理（トリガー）で成績へ反映する。
 export const correctGrade = (
   enrollmentId: number,
   previousGrade: CorrectionGrade,
@@ -732,6 +740,7 @@ export const correctGrade = (
     );
 };
 
+// カゴを再検査し、登録済み・受講不可の科目を外して通知用の科目名を返す。
 export const cleanRestoredBasket = (
   connection: Database.Database,
 ): string[] => {

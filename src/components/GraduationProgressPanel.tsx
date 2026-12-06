@@ -12,6 +12,7 @@ type ProgressBarProps = {
   required: number;
 };
 
+// 必要単位に対する取得割合を、最大100%のバーで表示する。
 const ProgressBar = ({ earned, required }: ProgressBarProps) => {
   const percentage = Math.min(100, (earned / required) * 100);
 
@@ -22,6 +23,7 @@ const ProgressBar = ({ earned, required }: ProgressBarProps) => {
   );
 }
 
+// 卒業要件の区分別進捗と、開閉できる必修科目一覧を表示する。
 export default function GraduationProgressPanel({
   graduation,
   progress,
@@ -36,6 +38,7 @@ export default function GraduationProgressPanel({
 
   const { requirementSet, requirements } = graduation;
   const { totalEarnedUnits, earnedUnitsByRequirementId } = progress;
+  // 表に独立した行を表示する区分だけを抽出する。
   const rows = requirements.filter((rule) => rule.displayRow === 1);
 
   return (
@@ -147,7 +150,6 @@ export default function GraduationProgressPanel({
                                   className={isAcquired ? "core-acquired" : undefined}
                                 >
                                   {course.courseName}
-                                  {isAcquired && <strong>取得済み</strong>}
                                 </li>
                               );
                             })}

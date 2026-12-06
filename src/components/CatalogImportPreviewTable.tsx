@@ -38,6 +38,7 @@ export default function CatalogImportPreviewTable({
   const decisions = new Map(choices.map((choice) => [choice.importKey, choice]));
   const preview = buildCatalogImportPreview(data, context, choices);
 
+  // 対応方法を切り替え、既存科目への対応では候補が1件なら自動選択する。
   const changeAction = (
     course: CatalogImportCourse,
     value: string,
@@ -71,6 +72,7 @@ export default function CatalogImportPreviewTable({
     ));
   };
 
+  // 入力が候補の表示名と一致した場合だけ、対応先の科目IDを確定する。
   const changeExisting = (key: string, text: string) => {
     setTexts((previous) => new Map(previous).set(key, text));
     onChoicesChange([
@@ -79,6 +81,7 @@ export default function CatalogImportPreviewTable({
     ]);
   };
 
+  // 対応方法が未選択で、候補が1件だけの科目をまとめて選択する。
   const adoptCandidates = () => {
     const additions: CatalogImportChoice[] = matches
       .filter((match) =>

@@ -8,6 +8,7 @@ import { openDatabase } from "./database.js";
 import { prepareRestoreCandidate } from "./database-restore.js";
 import { pruneBackupHistory } from "./database-backup.js";
 
+// DBの補助ファイルが残っていないか確認し、残っていれば切り替えを止める。
 const checkSidecars = (databasePath: string): void => {
   if (["-wal", "-shm", "-journal"].some(
     (suffix) => existsSync(databasePath + suffix),
@@ -16,6 +17,7 @@ const checkSidecars = (databasePath: string): void => {
   }
 };
 
+// 起動時にDBの有無と版番号を調べ、新規作成・通常接続・旧版移行を振り分ける。
 export const openPlannerDatabase = async (
   dataDirectory = app.getPath("userData"),
 ): Promise<string | null> => {
@@ -44,6 +46,7 @@ export const openPlannerDatabase = async (
     return null;
   }
 
+  // 原本を退避して移行済みコピーへ切り替え、失敗時は切り戻しを試みる。
   const prepared = await prepareRestoreCandidate(databasePath, dataDirectory);
   const rollbackPath = join(dataDirectory, `.migration-rollback-${randomUUID()}.sqlite3`);
   const warnings: string[] = [];

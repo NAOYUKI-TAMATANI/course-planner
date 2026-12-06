@@ -2,6 +2,7 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
 
+// Next.js・TypeScriptの検査ルールを使い、生成ファイルは検査対象から外す。
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,

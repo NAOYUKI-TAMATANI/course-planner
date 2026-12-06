@@ -18,6 +18,7 @@ const example = JSON.parse(readFileSync(
   new URL("../examples/catalog-import-example.json", import.meta.url), "utf8",
 ));
 
+// 一時DBとテスト用の取込データを用意し、取込要求の作成・実行を共通化する。
 const setup = (t) => {
   const { connection, directory } = createTestDatabase(t);
   const data = structuredClone(example);
@@ -132,6 +133,7 @@ test("新規科目・前提OR・卒業要件の切替と旧版の保持", async 
   const oldSetId = readPlannerSnapshot().graduationRequirements.requirementSet.id;
   const base = data.courses[0];
 
+  // A・Bが相互参照していても、C→A→Bの順に取得できるOR条件を作る。
   data.courses.push(
     { ...base, importKey: "a", name: "追加A", prerequisiteGroups: [["b", "c"]] },
     { ...base, importKey: "b", name: "追加B", prerequisiteGroups: [["a"]] },
@@ -276,6 +278,7 @@ test("DB書込の途中で失敗した場合は科目変更と取込履歴を取
     "SELECT * FROM import_batches ORDER BY id",
   ).all();
 
+  // 開講Qの保存時に意図的なエラーを起こし、途中までの変更が残らないか検証する。
   connection.exec(`
     CREATE TRIGGER simulate_catalog_failure BEFORE INSERT ON course_offerings
     BEGIN SELECT RAISE(ABORT, 'test write failure'); END;

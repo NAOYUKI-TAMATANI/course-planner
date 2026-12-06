@@ -9,6 +9,7 @@ type GradeCorrectionDialogProps = {
   onClose: () => void;
 };
 
+// 成績訂正で選べる評価を、S・A・B・C・Nに限定する。
 const correctionGrades = gradeValues.filter((grade) => grade !== "F");
 
 export default function GradeCorrectionDialog({
@@ -19,6 +20,7 @@ export default function GradeCorrectionDialog({
   const dialogRef = useRef<HTMLDialogElement>(null);
   const { correctGrade, isSaving, actionError } = usePlanner();
 
+  // ダイアログをモーダル表示し、コンポーネントの破棄時に閉じる。
   useEffect(() => {
     const dialog = dialogRef.current;
     dialog?.showModal();
@@ -26,6 +28,7 @@ export default function GradeCorrectionDialog({
     return () => dialog?.close();
   }, []);
 
+  // 評価の変更と訂正理由を検査し、確認で了承された場合だけ訂正を保存する。
   const handleSubmit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
 

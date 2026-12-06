@@ -8,7 +8,9 @@ import GradeCorrectionDialog from "@/components/GradeCorrectionDialog";
 import GraduationCelebration from "@/components/GraduationCelebration";
 import type { AdvanceTermResponse } from "@/types/desktop-api";
 import { isGraduationCelebrationEligible, shouldCelebrateGraduation } from "@/lib/graduation-celebration";
+import AcquiredCourseHistoryDialog from "@/components/AcquiredCourseHistoryDialog";
 
+// 各評価に対応する点数帯や認定区分を、画面表示用に定義する。
 const gradeDescriptions: Record<Grade, string> = {
   S: "90-100",
   A: "80-89",
@@ -18,6 +20,7 @@ const gradeDescriptions: Record<Grade, string> = {
   F: "不可",
 };
 
+// 取得学期を表示用に整え、資格認定や取得時期未登録の場合も区別する。
 const formatAcquiredTerm = (enrollment: AcquiredEnrollment): string => {
   const { sourceType, yearLevel, quarter } = enrollment;
 
@@ -32,6 +35,7 @@ const formatAcquiredTerm = (enrollment: AcquiredEnrollment): string => {
   return `${yearLevel}年次 Q${quarter}`;
 }
 
+// F評価を記録した学期を表示用に整え、未登録の場合はその旨を表示する。
 const formatFailedTerm = (enrollment: FailedEnrollment): string => {
   const { yearLevel, quarter } = enrollment;
 
@@ -42,10 +46,14 @@ const formatFailedTerm = (enrollment: FailedEnrollment): string => {
   return `${yearLevel}年次 Q${quarter}`;
 }
 
+// 成績管理画面。仮成績の入力・学期更新・取得済み科目・各種履歴を扱う。
 export default function GradesPage() {
   const { snapshot, isLoading, error, isSaving, actionError, cancelEnrollment, saveDraftGrade, advanceTerm } = usePlanner();
   const [correctionTarget, setCorrectionTarget] =
     useState<AcquiredEnrollment | null>(null);
+  // 学期別一覧の開閉だけを管理し、表示データは最新のものを使う。
+  const [showAcquiredHistory, setShowAcquiredHistory] = useState(false);
+  // 直近の学期更新結果を保持し、カゴから外れた科目などの通知に使う。
   const [termUpdateResult, setTermUpdateResult] =
     useState<AdvanceTermResponse | null>(null);
   // お祝い画面へ渡すデータと、再生ボタンの表示条件を管理する。
@@ -56,6 +64,7 @@ export default function GradesPage() {
 
   const removedCourseNames = termUpdateResult?.removedCourseNames ?? [];
 
+  // カゴから外れた科目・新たなN認定・バックアップの注意をまとめて通知する。
   const showTermUpdateNotice = (result: AdvanceTermResponse): void => {
     // 更新通知を読み終えてから、卒業演出へ進む。
     const { removedCourseNames, grantedCourseNames, backupWarning } = result;
@@ -77,6 +86,7 @@ export default function GradesPage() {
 
   };
 
+  // 履修中・取得済みの科目と単位数、確定済み成績のGPA・履歴を表示用にまとめる。
   const currentTerm = snapshot?.currentTerm;
   const enrollments = snapshot?.currentEnrollments ?? [];
   const totalUnits = enrollments.reduce(
@@ -94,6 +104,7 @@ export default function GradesPage() {
   const gradeCorrections = snapshot?.gradeCorrections ?? [];
   const qualificationRevocations = snapshot?.qualificationRevocations ?? [];
 
+  // 仮成績の入力を確認し、ユーザーの了承後に学期更新を依頼する。
   const handleAdvanceTerm = (): void => {
     if (!snapshot || !currentTerm || isSaving || currentTerm.closedAt !== null) {
       return;
@@ -130,9 +141,9 @@ export default function GradesPage() {
 
   return (
     <main>
+      {/* GPA・学期更新と、条件達成後の卒業演出ボタンを表示する。 */}
       <header className="grades-heading">
         <div>
-          <div className="grades-eyebrow">成績管理</div>
           <h1>履修中の成績</h1>
         </div>
         <div className="grades-actions">
@@ -158,6 +169,7 @@ export default function GradesPage() {
         </div>
       </header>
 
+      {/* 読み込み状況・エラーと、学期更新でカゴから外れた科目を表示する。 */}
       {isLoading && <p role="status">履修データを読み込んでいます。</p>}
       {error && <p role="alert">{error}</p>}
       {actionError && <p role="alert">{actionError}</p>}
@@ -167,6 +179,7 @@ export default function GradesPage() {
         </p>
       )}
 
+      {/* 履修中の科目を表示し、仮成績の保存と登録解除を受け付ける。 */}
       {snapshot && (
         <section className="grades-panel" aria-labelledby="enrolled-title">
           <div className="grades-panel-heading">
@@ -255,6 +268,7 @@ export default function GradesPage() {
         </section>
       )}
 
+      {/* 確定済みの取得科目・評価・単位を表示し、学期別一覧や成績訂正へ進める。 */}
       {snapshot && (
         <details className="grades-panel acquired-panel">
           <summary className="acquired-summary">
@@ -267,9 +281,20 @@ export default function GradesPage() {
             <span className="acquired-chevron" aria-hidden="true">▼</span>
           </summary>
 
-          <p className="acquired-description">
-            確定した成績だけがここに表示されます。
-          </p>
+          <div className="acquired-description acquired-description-row">
+            <p>確定した成績だけがここに表示されます。</p>
+            <div className="acquired-history-action">
+              <span aria-hidden="true">→</span>
+              <button
+                type="button"
+                className="acquired-history-open-button"
+                disabled={isSaving}
+                onClick={() => setShowAcquiredHistory(true)}
+              >
+                一覧で見る
+              </button>
+            </div>
+          </div>
           {acquiredEnrollments.length > 0 ? (
             <ul className="acquired-list">
               {acquiredEnrollments.map((enrollment) => (
@@ -306,6 +331,7 @@ export default function GradesPage() {
         </details>
       )}
 
+      {/* F評価の学期と履修回数を表示し、再履修後も過去の記録を確認できる。 */}
       {failedEnrollments.length > 0 && (
         <details className="grades-panel acquired-panel">
           <summary className="acquired-summary">
@@ -341,6 +367,7 @@ export default function GradesPage() {
         </details>
       )}
 
+      {/* 資格認定を取り消した科目と、認定日・取消日を履歴として表示する。 */}
       {qualificationRevocations.length > 0 && (
         <details className="grades-panel acquired-panel">
           <summary className="acquired-summary">
@@ -372,6 +399,7 @@ export default function GradesPage() {
         </details>
       )}
 
+      {/* 成績の訂正前後の評価・理由・訂正日を表示する。 */}
       {gradeCorrections.length > 0 && (
         <details className="grades-panel acquired-panel">
           <summary className="acquired-summary">
@@ -409,6 +437,15 @@ export default function GradesPage() {
         </details>
       )}
 
+      {/* 一覧には、学期更新や成績訂正後の最新データを渡す。 */}
+      {showAcquiredHistory && snapshot && (
+        <AcquiredCourseHistoryDialog
+          snapshot={snapshot}
+          onClose={() => setShowAcquiredHistory(false)}
+        />
+      )}
+
+      {/* 訂正対象が選ばれたときに入力画面を開き、閉じたら選択を解除する。 */}
       {correctionTarget && (
         <GradeCorrectionDialog
           target={correctionTarget}

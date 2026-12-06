@@ -7,6 +7,7 @@ import {
 import { calculateGpa } from "../dist-electron/src/lib/gpa.js";
 import { createTestDatabase } from "./helpers/database.mjs";
 
+// 指定した科目をまとめて履修登録し、履修記録を返す。
 const register = (...courseIds) => {
   for (const courseId of courseIds) {
     addCourseToBasket(courseId);
@@ -43,6 +44,7 @@ test("受講条件違反を拒否し、登録時に条件が変わっていて�
   }
 
   addCourseToBasket("c002");
+  // カゴへの追加後に開講情報が未確定になった状況を再現する。
   connection.prepare(
     "UPDATE courses SET offerings_confirmed = 0 WHERE id = 'c002'",
   ).run();

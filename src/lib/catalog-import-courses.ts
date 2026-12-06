@@ -1,6 +1,7 @@
 import type { CatalogImportCourse } from "../types/catalog-import.js";
 import { readArray, readBoolean, readInteger, readObject, readText } from "./catalog-import-values.ts";
 
+// 科目の各項目と開講Qの整合性を検査し、取り込み用データに整える。
 export const readImportCourse = (
   value: unknown,
   index: number,
@@ -32,6 +33,7 @@ export const readImportCourse = (
     throw new Error(`${label}の開講が未確認の場合、quartersは空にしてください。`);
   }
 
+  // 前提科目の空グループ・グループ内の重複・自分自身への参照を拒否する。
   const prerequisiteGroups = readArray(
     row.prerequisiteGroups, `${label}.prerequisiteGroups`,
   ).map((group, groupIndex) => {
