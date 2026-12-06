@@ -1,11 +1,13 @@
 import type Database from "better-sqlite3";
 import catalogRows from "./data/catalog.json";
 
+// 初期カタログにある、履修対象と前提科目の対応をDBへ登録する。
 export const seedCoursePrerequisites = (
   connection: Database.Database
 ): void => {
   const importBatchId = "initial-course-prerequisites";
 
+  // 取り込み済みの場合は処理を省き、前提科目の重複登録を防ぐ。
   const existingBatch = connection
     .prepare(`
       SELECT id
@@ -37,6 +39,7 @@ export const seedCoursePrerequisites = (
     )
   `);
 
+  // 前提科目ごとにグループ番号を分け、「すべて取得が必要」の条件として登録する。
   for (const row of courseWithPrerequisites) {
     for (let index = 0; index < row.prerequisites.length; index++) {
       insertPrerequisite.run({

@@ -1,5 +1,6 @@
 import type Database from "better-sqlite3";
 
+// c004の旧表記に一致する科目名を、科目マスターと履修記録の両方で補正する。
 export const repairCourseNameTypo = (connection: Database.Database): void => {
   const oldName = "文献'情報調査法";
   const newName = "文献･情報調査法";
@@ -39,6 +40,7 @@ export const repairCourseNameTypo = (connection: Database.Database): void => {
       throw new Error("履修記録を保護するトリガーが見つかりません。");
     }
 
+    // 履修記録の保護を一時解除して表記を補正し、同じ一括処理の中で保護を戻す。
     connection.exec("DROP TRIGGER protect_finalized_enrollment_update");
 
     connection

@@ -1,11 +1,13 @@
 import type Database from "better-sqlite3";
 import catalogRows from "./data/catalog.json";
 
+// 初期カタログのJSONから、初回利用時の科目情報をDBに登録する。
 export const seedCatalog = (
   connection: Database.Database
 ): void => {
   const importBatchId = "initial-catalog";
 
+  // 取り込み履歴があれば処理を省き、再起動時の二重登録を防ぐ。
   const existingBatch = connection
     .prepare(`
       SELECT id
@@ -20,6 +22,7 @@ export const seedCatalog = (
     return;
   }
 
+  // 人間福祉学部の科目を除き、登録対象を絞る。
   const coursesToImport = catalogRows.filter(
     (row) => row.faculty !== "人間福祉学部"
   );
@@ -59,7 +62,7 @@ export const seedCatalog = (
   });
 
   for (const row of coursesToImport) {
-    insertCourse.run ({
+    insertCourse.run({
       id: row.id,
       name: row.name,
       faculty: row.faculty,

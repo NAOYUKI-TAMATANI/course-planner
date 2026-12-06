@@ -1,11 +1,13 @@
 import type Database from "better-sqlite3";
 import offeringPolicy from "./data/catalog-offerings.json";
 
+// 初期データの開講Qを登録し、科目の開講情報を確認済みとして扱う。
 export const seedCourseOfferings = (
   connection: Database.Database
 ): void => {
   const importBatchId = "initial-course-offerings";
 
+  // 取り込み済みの場合は処理を省き、再起動時の重複登録を防ぐ。
   const existingBatch = connection
     .prepare(`
       SELECT id
@@ -37,6 +39,7 @@ export const seedCourseOfferings = (
     WHERE id = @courseId
     `);
 
+  // 各科目の開講Qを1件ずつ保存し、開講Qが空の場合はエラーにする。
   for (const [courseId, quarters] of offerings) {
     if (quarters.length === 0) {
       throw new Error(`${courseId}の開講Qが未設定です。`);

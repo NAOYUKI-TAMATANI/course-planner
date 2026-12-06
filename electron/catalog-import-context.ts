@@ -12,6 +12,7 @@ type CourseRow = Omit<
   offeringsConfirmed: 0 | 1;
 };
 
+// 設定・既存科目・現在の記録を、同じ時点のデータとしてまとめて読む。
 export const readCatalogImportContext = (
   connection: Database.Database = getDatabase(),
 ): CatalogImportContext => {
@@ -65,6 +66,7 @@ export const readCatalogImportContext = (
     });
 
     const data = { ...settings, courses, snapshot: readPlannerSnapshot(connection) };
+    // 確認後のデータ変更を検出するため、内容から識別用のハッシュを作る。
     const revision = createHash("sha256").update(JSON.stringify(data)).digest("hex");
     return { ...data, revision };
   });

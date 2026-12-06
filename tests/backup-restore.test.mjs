@@ -14,6 +14,7 @@ import {
 } from "../dist-electron/electron/planner-repository.js";
 import { createTestDatabase } from "./helpers/database.mjs";
 
+// バックアップを読み取り専用で開き、形式を確認して保存内容を返す。
 const readBackup = (filePath) => {
   const db = new Database(filePath, { readonly: true, fileMustExist: true });
   try {
@@ -97,6 +98,7 @@ test("不正ファイル・未対応版・構造違い・外部キー不整合�
   const basePath = join(directory, "base.sqlite3");
   await writeDatabaseBackup(connection, basePath);
 
+  // 復元拒否後も選択ファイルと現在のデータが変わらず、一時ファイルも残らないことを確認する。
   const reject = async (filePath, message) => {
     const original = await readFile(filePath);
     await assert.rejects(() => prepareRestoreCandidate(filePath, directory), message);

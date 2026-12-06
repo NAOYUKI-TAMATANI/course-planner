@@ -6,6 +6,7 @@ import { readLegacyData } from "./legacy-data.js";
 import { importLegacyEnrollments, legacyCourseId, legacyInteger, legacyText } from "./legacy-enrollments.js";
 import { cleanRestoredBasket, grantEnabledQualificationCredits } from "./planner-repository.js";
 
+// 作業用DBを現行形式へ再構築し、旧データの履修・設定・カゴを引き継ぐ。
 export const migrateLegacyToV3 = (
   workingCopy: Database.Database,
 ): string[] => {
@@ -32,12 +33,14 @@ export const migrateLegacyToV3 = (
   }
   const selectedIds = [...new Set(selected.map(legacyCourseId))];
 
+  // テーブル再構築のため外部キー制約を一時停止し、処理終了時に有効へ戻す。
   workingCopy.pragma("foreign_keys = OFF");
   if (workingCopy.pragma("foreign_keys", { simple: true }) !== 0) {
     throw new Error("テーブル再構築の準備に失敗しました。");
   }
 
   try {
+    // 構造とデータの移行を一括で行い、検査後に版番号を更新する。
     const migrate = workingCopy.transaction(() => {
       workingCopy.exec(`
         DROP TABLE enrollment_history;

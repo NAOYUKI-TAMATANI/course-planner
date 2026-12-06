@@ -11,6 +11,7 @@ import { createTestDatabase } from "./helpers/database.mjs";
 import { correctGrade, readPlannerSnapshot } from "../dist-electron/electron/planner-repository.js";
 import { openPlannerDatabase } from "../dist-electron/electron/database-startup.js"
 
+// 移行テストで使う、版2・旧形式のDBを再現するSQL。
 const version2Schema = `
   DROP TRIGGER protect_finalized_enrollment_update;
   DROP TABLE grade_corrections;
@@ -68,6 +69,7 @@ const legacyFixture = `
     ('selected_ids', '["academic-literacy", "c003","c007","c009"]');
 `;
 
+// 指定した形式のテスト用DBファイルを、一時フォルダーに作る。
 const createOldDatabase = async (t, format) => {
   const { connection, directory } = createTestDatabase(t);
   const filePath = join(directory, "old.sqlite3");
@@ -101,6 +103,7 @@ const createOldDatabase = async (t, format) => {
   return { directory, filePath };
 };
 
+// 版3への移行と、成績・履歴・仮成績などの保持を確認する。
 const checkMigrated = (format) => {
   const db = getDatabase();
   const snapshot = readPlannerSnapshot();

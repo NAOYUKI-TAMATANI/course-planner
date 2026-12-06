@@ -4,6 +4,7 @@ productName: course-planner
 directories:
   output: release
 
+# 配布するElectron本体と画面ファイルを指定する。
 files:
   - dist-electron/**/*
   - out/**/*
@@ -11,9 +12,11 @@ files:
 
 asar: true
 
+# SQLiteのネイティブモジュールを、実行できるようアーカイブの外へ展開する。
 asarUnpack:
   - node_modules/better-sqlite3/**/*
 
+# Windows用インストーラーと、保存先選択・ショートカットなどを設定する。
 win:
   target:
     - nsis

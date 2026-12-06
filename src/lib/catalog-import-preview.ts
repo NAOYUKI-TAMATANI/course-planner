@@ -23,6 +23,7 @@ const display = (value: unknown): string =>
   value === null ? "未設定" : value === true ? "はい"
     : value === false ? "いいえ" : String(value) || "空欄";
 
+// 既存科目との違いを「変更前 → 変更後」の表示文にする。
 const compareValues = (
   incoming: CatalogImportCourse,
   current: CatalogExistingCourse,
@@ -42,6 +43,7 @@ const compareValues = (
     .map((key) => `${labels[key]} : ${display(before[key])} → ${display(after[key])}`);
 };
 
+// 前提科目の並び順をそろえて比較し、OR・ANDの関係を表示用の文にする。
 const canonicalGroups = (groups: string[][]): string =>
   JSON.stringify(
     groups.map((group) => JSON.stringify([...group].sort())).sort(),
@@ -55,6 +57,7 @@ const describeGroups = (
     `(${group.map((key) => names.get(key) ?? key).join(" または ")})`,
   ).join(" かつ ") || "なし";
 
+// 選択された対応先を検査し、各科目の反映予定とエラーをまとめる。
 export const buildCatalogImportPreview = (
   data: CatalogImportDocument,
   context: CatalogImportContext,

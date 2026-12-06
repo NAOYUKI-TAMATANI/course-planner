@@ -4,6 +4,7 @@ import type { CatalogExistingCourse, CatalogImportChoice, CatalogImportContext }
 import { buildCatalogImportPreview } from "../src/lib/catalog-import-preview.js";
 import { getCourseRestriction } from "../src/lib/course-eligibility.js";
 
+// 取得済み科目を起点に、前提条件を順に満たせる科目を洗い出す。
 const reachableCourses = (
   courses: readonly CatalogExistingCourse[],
   acquired: ReadonlySet<string>,
@@ -27,6 +28,7 @@ const reachableCourses = (
   return reachable;
 };
 
+// 取り込みキーを保存用の科目IDに対応付け、前提関係への影響を検査する。
 export const prepareCatalogImportPlan = (
   data: CatalogImportDocument,
   context: CatalogImportContext,
@@ -105,6 +107,7 @@ export const prepareCatalogImportPlan = (
     );
   }
 
+  // 反映後の状態を仮に組み立て、履修中の科目が受講条件を満たすか確認する。
   const after = {
     ...context.snapshot,
     catalog: allCourses.filter((course) => course.active).map((course) => ({

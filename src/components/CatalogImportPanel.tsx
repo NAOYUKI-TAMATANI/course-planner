@@ -19,6 +19,7 @@ type LoadedCatalog = {
   matches: CatalogImportMatch[];
 };
 
+// Electronの通信エラーに付く定型文を除き、表示用のメッセージに整える。
 const errorMessage = (cause: unknown): string =>
   cause instanceof Error
     ? cause.message.replace(
@@ -42,6 +43,7 @@ export default function CatalogImportPanel({
   const locked = disabled || loading || applying || isSaving;
   const preview = loaded
     ? buildCatalogImportPreview(loaded.data, loaded.context, choices) : null;
+  // 対応先がすべて確定し、エラーがなく、反映対象がある場合だけ実行を許可する。
   const canApply = Boolean(
     loaded && preview && preview.errors.length === 0
     && preview.rows.every((row) => row.status !== "pending")
@@ -51,6 +53,7 @@ export default function CatalogImportPanel({
     ),
   );
 
+  // 選択したJSONを検査し、既存データと照合して確認画面に渡す。
   const selectFile = async (
     event: ChangeEvent<HTMLInputElement>,
   ): Promise<void> => {
@@ -93,6 +96,7 @@ export default function CatalogImportPanel({
     }
   };
 
+  // 確認済みの内容をバックアップ付きで反映し、成功後に選択状態を片付ける。
   const apply = async (): Promise<void> => {
     if (!loaded || !canApply || !confirming || locked || busy.current) return;
 
@@ -152,7 +156,7 @@ export default function CatalogImportPanel({
             onChoicesChange={setChoices}
             disabled={locked || confirming} />
 
-            <CatalogRequirementPreview
+          <CatalogRequirementPreview
             data={loaded.data}
             context={loaded.context} />
 

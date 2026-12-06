@@ -6,6 +6,7 @@ import { calculateGraduationProgress } from "../dist-electron/src/lib/graduation
 import { readPlannerSnapshot } from "../dist-electron/electron/planner-repository.js";
 import { createTestDatabase } from "./helpers/database.mjs";
 
+// 科目ID・単位数・評価から、テスト用の取得済み記録を作る。
 const acquired = (rows) =>
   rows.map(([courseId, units, grade = "A"], index) => ({
     id: index + 1,
@@ -18,6 +19,7 @@ const acquired = (rows) =>
     quarter: 1,
   }));
 
+  // 要件IDごとの取得単位を、比較しやすいルールキーごとの一覧にする。
 const earnedByRule = (graduation, progress) =>
   Object.fromEntries(
     graduation.requirements.map(({ id, ruleKey }) => [

@@ -1,9 +1,12 @@
 import type Database from "better-sqlite3";
 
+// DB構造の現在の版番号。起動時の互換性確認や移行判断に使う。
 export const SCHEMA_VERSION = 3;
 
+// 科目・履修・成績・卒業要件などの保存先と、重複防止・履歴保護のルールを作成する。
 export const createTables = (database: Database.Database): void => {
   database.exec(`
+  -- 取り込み元・日時・件数など、データの取り込み履歴を保存する。
     CREATE TABLE IF NOT EXISTS import_batches (
       id TEXT NOT NULL PRIMARY KEY,
       source_name TEXT NOT NULL,
@@ -13,6 +16,7 @@ export const createTables = (database: Database.Database): void => {
       excluded_count INTEGER NOT NULL CHECK (excluded_count >= 0)
     );
 
+  -- 科目名・単位数・区分・最低履修年次など、科目の基本情報を保存する。
     CREATE TABLE IF NOT EXISTS courses (
       id TEXT NOT NULL PRIMARY KEY,
       course_code TEXT UNIQUE,
@@ -32,6 +36,7 @@ export const createTables = (database: Database.Database): void => {
         REFERENCES import_batches(id) ON DELETE RESTRICT
     );
 
+  -- 各科目が開講されるQを保存する。
     CREATE TABLE IF NOT EXISTS course_offerings (
       course_id TEXT NOT NULL
         REFERENCES courses(id) ON DELETE RESTRICT,
@@ -39,6 +44,7 @@ export const createTables = (database: Database.Database): void => {
       PRIMARY KEY (course_id, quarter)
     );
 
+  -- 履修に必要な前提科目と、条件のグループ番号を保存する。
     CREATE TABLE IF NOT EXISTS course_prerequisites (
       course_id TEXT NOT NULL
         REFERENCES courses(id) ON DELETE RESTRICT,
@@ -49,6 +55,7 @@ export const createTables = (database: Database.Database): void => {
       PRIMARY KEY (course_id, group_no, prerequisite_id)
     );
 
+  -- 学期番号・年度・年次・Qと、学期の確定日時を保存する。
     CREATE TABLE IF NOT EXISTS terms (
       id INTEGER PRIMARY KEY,
       term_no INTEGER NOT NULL UNIQUE
@@ -62,6 +69,7 @@ export const createTables = (database: Database.Database): void => {
       UNIQUE (academic_year, quarter)
     );
 
+  -- 卒業要件一式の名前・適用する入学年度・必要総単位数を保存する。
     CREATE TABLE IF NOT EXISTS requirement_sets (
       id TEXT NOT NULL PRIMARY KEY,
       name TEXT NOT NULL,
@@ -72,6 +80,7 @@ export const createTables = (database: Database.Database): void => {
       provisional INTEGER NOT NULL CHECK (provisional IN (0, 1))
     );
 
+  -- 区分ごとの必要単位数と、卒業要件の判定・表示用の情報を保存する。
     CREATE TABLE IF NOT EXISTS graduation_requirements (
       id TEXT NOT NULL PRIMARY KEY,
       set_id TEXT NOT NULL
@@ -91,6 +100,7 @@ export const createTables = (database: Database.Database): void => {
       UNIQUE (set_id, rule_key)
     );
 
+  -- 卒業要件の区分と、その対象になる科目を対応付ける。
     CREATE TABLE IF NOT EXISTS requirement_courses (
       requirement_id TEXT NOT NULL
         REFERENCES graduation_requirements(id) ON DELETE RESTRICT,
@@ -99,6 +109,7 @@ export const createTables = (database: Database.Database): void => {
       PRIMARY KEY (requirement_id, course_id)
     );
 
+  -- 資格・編入などの単位認定元と、その有効・無効を保存する。
     CREATE TABLE IF NOT EXISTS credit_sources (
       id TEXT NOT NULL PRIMARY KEY,
       kind TEXT NOT NULL
@@ -108,6 +119,7 @@ export const createTables = (database: Database.Database): void => {
       UNIQUE (id, kind)
     );
 
+  -- 認定元と、N評価で認定する科目を対応付ける。
     CREATE TABLE IF NOT EXISTS credit_source_courses (
       source_id TEXT NOT NULL
         REFERENCES credit_sources(id) ON DELETE RESTRICT,
@@ -116,6 +128,7 @@ export const createTables = (database: Database.Database): void => {
       PRIMARY KEY (source_id, course_id)
     );
 
+	-- 履修中・取得済み・F評価・認定取消の記録と、当時の科目名・単位数を保存する。
     CREATE TABLE IF NOT EXISTS enrollments (
       id INTEGER PRIMARY KEY,
       course_id TEXT NOT NULL
@@ -203,6 +216,7 @@ export const createTables = (database: Database.Database): void => {
       CHECK (registered_at IS NOT NULL OR legacy_record = 1)
     );
 
+  -- 入学年度・現在の学期・在籍上限・適用する卒業要件など、利用者の設定を保存する。
     CREATE TABLE IF NOT EXISTS student_settings (
       id INTEGER PRIMARY KEY CHECK (id = 1),
       admission_year INTEGER NOT NULL,
@@ -219,12 +233,14 @@ export const createTables = (database: Database.Database): void => {
         CHECK (annual_reference_units > 0)
     );
 
+  -- 履修登録前に選んだ科目と、カゴへ追加した日時を保存する。
     CREATE TABLE IF NOT EXISTS course_basket (
       course_id TEXT NOT NULL PRIMARY KEY
         REFERENCES courses(id) ON DELETE RESTRICT,
       added_at TEXT NOT NULL
     );
 
+  -- 確定済み成績の訂正前後の評価・理由・日時を履歴として保存する。
     CREATE TABLE IF NOT EXISTS grade_corrections (
       id INTEGER PRIMARY KEY,
       enrollment_id INTEGER NOT NULL

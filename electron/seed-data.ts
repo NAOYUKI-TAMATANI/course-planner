@@ -6,6 +6,7 @@ import { seedCoursePrerequisites } from "./seed-course-prerequisites.js";
 import { seedCoreRequirementCourses, seedOtherRequirementCourses } from "./seed-requirement-course.js";
 import { seedCreditSources } from "./seed-credit-sources.js";
 
+// 初回利用に必要な科目・学期・卒業要件・利用者設定などのデータを登録する。
 export const seedInitialData = (
   connection: Database.Database
 ): void => {
@@ -13,6 +14,7 @@ export const seedInitialData = (
   const admissionQuarter = 1;
   const maxTerms = 32;
 
+  // 同じIDがあれば登録を省く、初期データ用のSQLを用意する。
   const requirementSetId = "requirements-2027-provisional";
 
   const insertRequirementSet = connection.prepare(`
@@ -103,12 +105,14 @@ export const seedInitialData = (
     ON CONFLICT(id) DO NOTHING
   `);
 
+  // 初期データを一括登録し、途中で失敗したら登録途中の変更を取り消す。
   const seed = connection.transaction(() => {
     seedCatalog(connection);
     seedCourseOfferings(connection);
     seedCoursePrerequisites(connection);
     seedCreditSources(connection);
 
+    // 入学年度と入学Qから、在籍期間分の年度・年次・Qを順に計算して登録する。
     for (let termNo = 1; termNo <= maxTerms; termNo++) {
       const termOffset = termNo - 1;
       const quarterOffset = admissionQuarter - 1 + termOffset;

@@ -1,5 +1,6 @@
 import type { Course } from "@/types/course";
 
+// SQLite導入前の画面確認用データ。現在の画面では使用していない。
 export const sampleCourses: Course[] = [
   {
     id: "c001",

@@ -13,6 +13,7 @@ import { createTestDatabase } from "./helpers/database.mjs";
 test("第32学期で履修を終了し、終了後も成績訂正・バックアップ・保存ができる", async (t) => {
   const { connection, directory } = createTestDatabase(t);
 
+  // 同じ科目をFで再履修し続け、最終学期だけ合格させて在籍終了後の状態を作る。
   for (let termNo = 1; termNo <= 32; termNo++) {
     assert.equal(readPlannerSnapshot().currentTerm.termNo, termNo);
     addCourseToBasket("c004");

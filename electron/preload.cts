@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from "electron";
 import type { CoursePlannerApi } from "../src/types/desktop-api.js"
 
+// 画面用のAPIを定義し、各操作をElectronのメイン処理へつなぐ。
 const api: CoursePlannerApi = {
   isDesktop: true,
   getPlatform: () => ipcRenderer.invoke("app:get-platform"),
@@ -33,4 +34,5 @@ const api: CoursePlannerApi = {
     ipcRenderer.invoke("catalog:import", request),
 };
 
+// 定義したAPIを、画面側のwindow.coursePlannerとして公開する。
 contextBridge.exposeInMainWorld("coursePlanner", api);

@@ -1,9 +1,11 @@
 import type { CatalogImportDocument } from "../types/catalog-import.js";
 import type { CatalogImportContext, CatalogImportMatch } from "../types/catalog-import-preview.js";
 
+// 科目名の全角・半角、空白、英字の大小の違いをそろえる。
 const normalizeName = (name: string): string =>
   name.normalize("NFKC").replace(/\s+/g, "").toLowerCase();
 
+// 入学年度・学部の一致を確認し、公式コード優先、次に科目名で照合候補を探す。
 export const findCatalogImportMatches = (
   data: CatalogImportDocument,
   context: CatalogImportContext,

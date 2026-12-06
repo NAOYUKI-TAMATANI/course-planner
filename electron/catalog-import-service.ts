@@ -10,6 +10,7 @@ import { prepareCatalogImportPlan } from "./catalog-import-plan.js";
 import { commitCatalogImport } from "./catalog-import-write.js";
 import { pruneBackupHistory, writeDatabaseBackup } from "./database-backup.js";
 
+// 画面からの取込要求を検査し、JSON・選択内容・確認時の識別値を読み取る。
 const readRequest = (value: unknown) => {
   const row = readObject(value, "取込要求", [
     "bytes", "expectedRevision", "choices",
@@ -66,6 +67,7 @@ const readRequest = (value: unknown) => {
   };
 };
 
+// 更新計画を検査し、更新前のバックアップを保存してから取り込みを反映する。
 export const importCatalogWithBackup = async (
   connection: Database.Database,
   dataDirectory: string,
@@ -94,6 +96,7 @@ export const importCatalogWithBackup = async (
     connection, data, choices, revision, sourceHash,
   );
 
+  // 更新後のバックアップ整理に失敗した場合は、警告として結果に添える。
   let warning: string | null = null;
   try {
     await pruneBackupHistory(backupPath, "catalog");
@@ -102,5 +105,5 @@ export const importCatalogWithBackup = async (
     warning = "科目情報は更新しましたが、古いバックアップの整理に失敗しました。";
   }
 
-  return { ...result, backupPath, warning};
+  return { ...result, backupPath, warning };
 };

@@ -6,6 +6,7 @@ import { SCHEMA_VERSION } from "./schema.js";
 import { validateSchema } from "./schema-validation.js";
 import { statSync } from "node:fs";
 
+// 使用中のDBへの上書きを防ぎ、一時ファイルで作成・検査したバックアップを保存する。
 export const writeDatabaseBackup = async (
   source: Database.Database,
   destinationPath: string,
@@ -74,6 +75,7 @@ const backupPatterns = {
 
 type BackupKind = keyof typeof backupPatterns;
 
+// ファイル名と保存先フォルダーから、アプリ管理用のバックアップか判定する。
 export const isManagedBackupPath = (
   filePath: string,
   dataDirectory: string,
@@ -102,6 +104,7 @@ export const isManagedBackupPath = (
   return false;
 };
 
+// 今回のファイルと、ほかの最新1件を残し、同種の古いバックアップを削除する。
 export const pruneBackupHistory = async (
   latestPath: string,
   kind: BackupKind,
@@ -134,6 +137,7 @@ export const pruneBackupHistory = async (
   }
 };
 
+// 日時と識別子を付けて自動保存し、古いバックアップも整理する。
 export const writeAutomaticBackup = async (
   source: Database.Database,
   directory: string,

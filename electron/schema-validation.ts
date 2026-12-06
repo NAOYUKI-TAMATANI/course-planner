@@ -8,6 +8,7 @@ type SchemaEntry = {
   sql: string;
 };
 
+// SQL内の文字列値を保ち、定義の空白・英字の大小をそろえて比較用に整える。
 const readDefinitions = (
   connection: Database.Database
 ): SchemaEntry[] => {
@@ -33,6 +34,7 @@ const readDefinitions = (
     }));
 };
 
+// DB構造を見本と照合し、外部キーとDB全体の整合性も検査する。
 export const validateSchema = (
   connection: Database.Database,
   createReference = createTables,

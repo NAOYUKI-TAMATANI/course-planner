@@ -5,16 +5,19 @@ import { usePlanner } from "@/components/PlannerProvider";
 import CatalogImportPanel from "@/components/CatalogImportPanel";
 import GraduationCelebrationPreview from "@/components/GraduationCelebrationPreview";
 
+// 設定画面。資格認定・バックアップ・科目情報更新の操作をまとめる。
 export default function SettingPage() {
   const {
     snapshot, isLoading, error, isSaving, actionError, setQualificationEnabled, restoreBackup,
   } = usePlanner();
+  // 資格認定とバックアップの処理状況・結果・エラーを画面内に保持する。
   const [message, setMessage] = useState("");
   const [isBackingUp, setIsBackingUp] = useState(false);
   const [backupMessage, setBackupMessage] = useState("");
   const [backupError, setBackupError] = useState("");
   const qualifications = snapshot?.qualificationSettings ?? [];
 
+  // 資格認定のON/OFFを保存し、N認定・取消・カゴ整理の結果を表示する。
   const changeQualification = (sourceId: string, enabled: boolean) => {
     setMessage("");
 
@@ -39,6 +42,7 @@ export default function SettingPage() {
     });
   };
 
+  // Electronへバックアップ保存を依頼し、保存先・キャンセル・エラーを表示する。
   const saveBackup = async (): Promise<void> => {
     const api = window.coursePlanner;
     if (!api || isBackingUp) {
@@ -68,6 +72,7 @@ export default function SettingPage() {
     }
   };
 
+  // 復元を依頼し、復元後の学期・復元前の退避先・カゴ整理の結果を表示する。
   const restoreFromBackup = async (): Promise<void> => {
     if (isSaving || isBackingUp) {
       return;
@@ -99,6 +104,7 @@ export default function SettingPage() {
     } catch (cause) {
       console.error("バックアップの復元に失敗しました。", cause);
       setBackupMessage("");
+      // エラー文の先頭に付くElectronの定型文を取り除き、本文を表示する。
       setBackupError(
         cause instanceof Error
           ? cause.message.replace(
@@ -113,6 +119,7 @@ export default function SettingPage() {
   return (
     <main>
       <h1>設定</h1>
+      {/* 資格ごとの免除対象科目と、認定を切り替えるスイッチを表示する。 */}
       <section className="grades-panel" aria-labelledby="qualification-title">
         <h2 id="qualification-title">資格による科目免除</h2>
         {isLoading && <p role="status">資格設定を読み込んでいます。</p>}
@@ -147,6 +154,7 @@ export default function SettingPage() {
         </p>
       </section>
 
+      {/* バックアップの保存・復元ボタンと、実行結果やエラーを表示する。 */}
       <section className="grades-panel backup-panel" aria-labelledby="backup-title">
         <h2 id="backup-title">バックアップ</h2>
         <div className="backup-actions">
@@ -170,6 +178,7 @@ export default function SettingPage() {
         <p className="backup-feedback" role="status">{backupMessage}</p>
         {backupError && <p className="backup-feedback" role="alert">{backupError}</p>}
       </section>
+      {/* 科目情報ファイルの確認・対応付け・反映を行うパネルを表示する。 */}
       <CatalogImportPanel disabled={!snapshot || isSaving || isBackingUp} />
       {/* 開発中だけ、データを変えずに演出を確認できる。 */}
       {process.env.NODE_ENV === "development" && (

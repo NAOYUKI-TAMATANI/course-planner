@@ -7,6 +7,7 @@ import { seedInitialData } from "../dist-electron/electron/seed-data.js";
 import { readPlannerSnapshot } from "../dist-electron/electron/planner-repository.js";
 import { writeDatabaseBackup } from "../dist-electron/electron/database-backup.js";
 
+// コマンドラインで渡された保存先フォルダーを受け取る。
 const selectedDirectory = process.argv[2];
 if (!selectedDirectory) {
   throw new Error("バックアップの保存先フォルダーを指定してください。");
@@ -15,6 +16,7 @@ if (!selectedDirectory) {
 const directory = resolve(selectedDirectory);
 await mkdir(directory, { recursive: true });
 const filePath = join(directory, `course-planner-initial-${randomUUID()}.sqlite3`);
+// メモリ上に初期状態のDBを作り、新しいバックアップとして保存する。
 const connection = new Database(":memory:");
 
 try {

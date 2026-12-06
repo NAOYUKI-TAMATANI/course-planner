@@ -1,3 +1,4 @@
+/* アプリ全体で使う基本色を、共通の変数として定義する。 */
 :root {
   --bg: #f7f5f1;
   --text: #222321;
@@ -7,10 +8,12 @@
   --warm: #f1eee8;
 }
 
+/* 内側の余白と枠線を幅・高さに含め、サイズのずれを防ぐ。 */
 * {
   box-sizing: border-box;
 }
 
+/* 画面全体の背景色・文字色・フォントを設定する。 */
 body {
   margin: 0;
   background: var(--bg);
@@ -19,6 +22,7 @@ body {
   font-size: 14px;
 }
 
+/* 画面上部に残るヘッダーと、アプリ名・学期・メニューの配置。 */
 .app-header {
   position: sticky;
   top: 0;
@@ -52,6 +56,7 @@ body {
   justify-self: end;
 }
 
+/* 画面切替メニューを横並びの角丸にし、ホバー時の色を設定する。 */
 .nav-list {
   display: flex;
   align-items: center;
@@ -78,6 +83,7 @@ body {
   background: #e7e2d9;
 }
 
+/* 本文の最大幅と余白をそろえ、見出し・説明文の基本表示を設定する。 */
 main {
   width: min(1160px, calc(100% - 40px));
   margin: 24px auto 80px;
@@ -94,9 +100,10 @@ main p {
   line-height: 1.7;
 }
 
+/* 狭い画面では、ヘッダーを2段にして本文の余白を縮める。 */
 @media (max-width: 760px) {
   .app-header {
-    grid-template-columns: 1fe auto;
+    grid-template-columns: 1fr auto;
     gap: 8px;
     padding: 10px 14px;
   }
@@ -105,27 +112,30 @@ main p {
     grid-column: 1 / -1;
     grid-row: 2;
     justify-self: center;
+  }
 
-    .current-term {
-      font-size: 11px;
-    }
+  .current-term {
+    font-size: 11px;
+  }
 
-    main {
-      width: calc(100% - 24px);
-      margin-top: 18px;
-    }
+  main {
+    width: calc(100% - 24px);
+    margin-top: 18px;
   }
 }
 
+/* 現在表示している画面のメニューを、緑色で強調する。 */
 .nav-list a.active {
   background: var(--green);
   color: #fff;
 }
 
-.catalog.panel {
+/* 科目カタログ全体の、左右の内側余白を設定する。 */
+.catalog-panel {
   padding: 0 8px;
 }
 
+/* カタログの見出し・説明文と、絞り込み後の科目数を横に並べる。 */
 .catalog-heading {
   display: flex;
   align-items: center;
@@ -145,6 +155,7 @@ main p {
   white-space: nowrap;
 }
 
+/* 科目カードの配置と、単位・科目区分・カゴ追加ボタンの見た目。 */
 .course-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -209,6 +220,7 @@ main p {
   font: inherit;
   font-size: 12px;
   font-weight: 600;
+  cursor: pointer;
 }
 
 .add-course-button[data-in-basket="true"] {
@@ -223,22 +235,52 @@ main p {
   }
 }
 
+/* 見出しの下に学年の切替ボタンを並べる。 */
 .year-filter {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  align-items: flex-start;
   gap: 8px;
   margin: 0 0 16px;
   color: var(--muted);
 }
 
-.year-filter select {
-  min-width: 100px;
-  padding: 9px 11px;
+.year-filter-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
   border: 1px solid var(--line);
-  border-radius: 9px;
+  border-radius: 999px;
   background: #fff;
+}
+
+.year-filter-button {
+  padding: 5px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
   color: var(--text);
   font: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.year-filter-button:hover {
+  background: #f3f3f3;
+}
+
+/* 選択中は薄い灰色で示す。 */
+.year-filter-button[aria-pressed="true"] {
+  background: #f0efef;
+  font-weight: 600;
+}
+
+/* キーボード操作時に、現在の操作位置を示す。 */
+.year-filter-button:focus-visible {
+  outline: 2px solid #777;
+  outline-offset: 2px;
 }
 
 .catalog-empty {
@@ -246,6 +288,7 @@ main p {
   text-align: center;
 }
 
+/* 科目区分の切替と科目名検索の配置・選択状態。 */
 .catalog-filter-buttons {
   display: flex;
   flex-wrap: wrap;
@@ -300,6 +343,7 @@ main p {
   }
 }
 
+/* 画面右下に表示する履修カゴと、科目一覧・登録ボタンの見た目。 */
 .basket-panel {
   position: fixed;
   right: 22px;
@@ -365,7 +409,8 @@ main p {
 .basket-register-button {
   width: 100%;
   margin-top: 12px;
-  padding-inline: 9px 13px;
+  padding: 12px 13px;
+  min-height: 44px;
   border: 0;
   border-radius: 9px;
   background: var(--green);
@@ -381,6 +426,7 @@ main p {
   cursor: not-allowed;
 }
 
+/* 成績管理画面の見出し・成績カード・操作ボタン・仮成績の選択表示。 */
 .grades-heading {
   display: flex;
   align-items: flex-end;
@@ -442,7 +488,7 @@ main p {
   font-size: 14px;
 }
 
-.grade-card .course-title-row > span {
+.grade-card .course-title-row>span {
   font-size: 12px;
   white-space: nowrap;
 }
@@ -471,6 +517,27 @@ main p {
 .grade-correction-button:disabled {
   opacity: 0.48;
   cursor: not-allowed;
+}
+
+.grade-correction-button {
+  margin-top: 0;
+  padding: 5px 9px;
+  border: 1px solid #e5dcc1;
+  border-radius: 6px;
+  background: #faf6e5;
+  color: #6b603b;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.grade-correction-button:hover:not(:disabled) {
+  background: #f2ebd2;
+}
+
+/* キーボード操作時の位置を示す。 */
+.grade-correction-button:focus-visible {
+  outline: 2px solid #9b8959;
+  outline-offset: 2px;
 }
 
 .basket-clear-button {
@@ -563,6 +630,7 @@ main p {
   cursor: not-allowed;
 }
 
+/* 取得済み科目や各種履歴の開閉表示と、科目・評価・単位の配置。 */
 .acquired-panel {
   margin-top: 18px;
   padding: 0 20px 18px;
@@ -658,6 +726,8 @@ main p {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* 成績訂正画面の枠・背景・入力欄・確認／キャンセルボタン。 */
 .grade-correction-dialog {
   width: 520px;
   max-width: calc(100VW-40px);
@@ -722,11 +792,12 @@ main p {
   color: #fff;
 }
 
-.correction-buttons button:disabled  {
+.correction-buttons button:disabled {
   opacity: 0.48;
   cursor: not-allowed;
 }
 
+/* 卒業要件の表・進捗バー・区分表示・必修科目一覧の見た目。 */
 .requirements-section {
   margin: 0 -8px 28px;
   padding: 18px 8px 22px;
@@ -805,6 +876,10 @@ main p {
   text-align: center;
 }
 
+.requirements-table :is(th, td):nth-child(2) {
+  white-space: nowrap;
+}
+
 .requirements-table :is(th, td):nth-child(4) {
   width: 76px;
 }
@@ -868,7 +943,7 @@ main p {
   font-weight: 600;
 }
 
-.requirements-table tfoot  .requirement-progress {
+.requirements-table tfoot .requirement-progress {
   width: 100%;
 }
 
@@ -891,6 +966,7 @@ main p {
 }
 
 .core-list-panel {
+  contain: inline-size;
   padding: 14px 16px 16px;
   background: var(--warm);
 }
@@ -919,8 +995,11 @@ main p {
   border-color: #c9ddd0;
   background: #eaf2ed;
   color: #426b56;
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
 }
 
+/* 設定画面の資格認定・バックアップ・科目情報取り込みの見た目。 */
 .qualification-toggle {
   display: flex;
   align-items: center;
@@ -994,6 +1073,11 @@ p.backup-feedback:not(:empty) {
   display: block;
   margin-top: 6px;
   max-width: 100%;
+}
+
+.catalog-import-file input::file-selector-button {
+  border: 1px solid #aaa;
+  border-radius: 8px;
 }
 
 .catalog-import-scroll {
@@ -1314,7 +1398,7 @@ p.backup-feedback:not(:empty) {
 }
 
 /* 見出しの余分な上余白をなくし、左右の高さをそろえる。 */
-.graduation-term-grid > .graduation-term-columns {
+.graduation-term-grid>.graduation-term-columns {
   margin-top: 0;
 }
 
@@ -1323,4 +1407,171 @@ p.backup-feedback:not(:empty) {
   .graduation-term-columns[data-side="right"] {
     display: none;
   }
+}
+
+/* ボタンの色と押下位置を滑らかに切り替える。 */
+button,
+.catalog-import-file input::file-selector-button {
+  transition:
+    translate 80ms ease,
+    background-color 140ms ease,
+    filter 140ms ease;
+}
+
+button:not(:disabled),
+.catalog-import-file input:not(:disabled)::file-selector-button {
+  cursor: pointer;
+}
+
+button:disabled,
+.catalog-import-file input:disabled::file-selector-button {
+  cursor: not-allowed;
+}
+
+/* 押している間だけ下げ、離すと元の位置に戻す。 */
+button:not(:disabled):active,
+.catalog-import-file input:not(:disabled)::file-selector-button:active {
+  translate: 0 2px;
+}
+
+/* マウス操作時に、白いボタンは薄いグレーにする。 */
+@media (hover: hover) {
+
+  :is(.backup-save-button,
+    .basket-clear-button,
+    .catalog-filter:not(.active),
+    .grade-option:not([aria-pressed="true"]),
+    .correction-buttons button[type="button"],
+    .grade-cancel-button,
+    .core-list-toggle):not(:disabled):hover,
+  .catalog-import-file input:not(:disabled)::file-selector-button:hover {
+    background-color: #f2f2f0;
+  }
+
+  /* 色付きのボタンは、元の色を少し濃くする。 */
+  :is(.add-course-button,
+    .basket-register-button,
+    .term-update-button,
+    .correction-buttons button[type="submit"],
+    .graduation-view-courses,
+    .graduation-controls button):not(:disabled):hover {
+    filter: brightness(0.93);
+  }
+}
+
+/* キーボード操作時の位置を示す。 */
+button:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 3px;
+}
+
+/* 動きを減らす設定では、アニメーションと位置移動を止める。 */
+@media (prefers-reduced-motion: reduce) {
+
+  button,
+  .catalog-import-file input::file-selector-button {
+    transition: none;
+  }
+
+  button:not(:disabled):active,
+  .catalog-import-file input:not(:disabled)::file-selector-button:active {
+    translate: none;
+  }
+}
+
+/* 説明文の横に、学期別一覧を開くボタンを置く。 */
+.acquired-description-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+/* 一覧を大きく表示し、見出しと閉じるボタンを上部に残す。 */
+.acquired-history-dialog {
+  width: min(1100px, calc(100% - 32px));
+  max-width: none;
+  height: calc(100dvh - 48px);
+  max-height: calc(100dvh - 48px);
+  margin: auto;
+  padding: 20px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.acquired-history-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.acquired-history-dialog::backdrop {
+  background: rgba(35, 38, 40, 0.45);
+}
+
+/* 学期が増えても、一覧の中だけをスクロールする。 */
+.acquired-history-content {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+/* 年次・Qの行を淡いクリーム色にする。 */
+.graduation-term>summary {
+  background: #faf6e5;
+}
+
+/* 科目名・評価・単位の見出しを淡いグレージュにする。 */
+.graduation-course-table thead th {
+  background: #eee9e1;
+}
+
+/* 科目一覧の奇数行を白にする。 */
+.graduation-course-table tbody tr:nth-child(odd)>td {
+  background: #fff;
+}
+
+/* 科目一覧の偶数行を薄い灰色にする。 */
+.graduation-course-table tbody tr:nth-child(even)>td {
+  background: #f5f5f5;
+}
+
+/* 矢印をボタンの外側に置き、縦位置をそろえる。 */
+.acquired-history-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.acquired-history-action>span {
+  color: var(--muted);
+  font-size: 16px;
+}
+
+/* 一覧を開くボタンを、淡い水色の角丸にする。 */
+.acquired-history-open-button {
+  min-height: 28px;
+  padding: 6px 12px;
+  border: 1px solid #c5dce8;
+  border-radius: 10px;
+  background: #eaf4fa;
+  color: #000;
+  font: inherit;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+@media (hover: hover) {
+  .acquired-history-open-button:not(:disabled):hover {
+    background: #dceef8;
+  }
+}
+
+/* 操作できない間は、ボタンを薄く表示する。 */
+.acquired-history-open-button:disabled {
+  opacity: 0.48;
 }

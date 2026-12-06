@@ -1,3 +1,4 @@
+  // Next.js向けの型検査を設定し、JavaScriptの書き出しはNext.jsに任せる。
 {
   "compilerOptions": {
     "target": "ES2017",

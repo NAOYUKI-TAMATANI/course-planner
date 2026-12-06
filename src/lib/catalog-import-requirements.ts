@@ -1,6 +1,7 @@
 import type { CatalogImportRequirementSet, CatalogImportRule } from "../types/catalog-import.js";
 import { readArray, readBoolean, readInteger, readObject, readText } from "./catalog-import-values.ts";
 
+// 卒業要件の各ルールについて、種別・対象科目・表示設定などを検査する。
 const ruleKinds = ["total", "category", "core", "field", "free"] as const;
 
 const readRule = (value: unknown, index: number): CatalogImportRule => {
@@ -49,6 +50,7 @@ const readRule = (value: unknown, index: number): CatalogImportRule => {
   };
 };
 
+// 要件全体を検査し、ルールキーの重複や合計単位の不一致を拒否する。
 export const readImportRequirementSet = (
   value: unknown,
 ): CatalogImportRequirementSet | null => {

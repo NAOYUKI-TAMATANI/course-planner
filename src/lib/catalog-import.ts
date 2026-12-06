@@ -3,6 +3,7 @@ import { readImportCourse } from "./catalog-import-courses.ts";
 import { readImportRequirementSet } from "./catalog-import-requirements.ts";
 import { readArray, readInteger, readObject, readText } from "./catalog-import-values.ts";
 
+// 科目キー・公式コードの重複と、前提科目・卒業要件の参照関係を検査する。
 const validateReferences = (data: CatalogImportDocument): void => {
   const courseKeys = new Set<string>();
   const courseCodes = new Set<string>();
@@ -60,6 +61,7 @@ const validateReferences = (data: CatalogImportDocument): void => {
   }
 };
 
+// JSON文字列を取り込み用データへ変換し、全体の検査を実行する。
 export const parseCatalogImport = (text: string): CatalogImportDocument => {
   if (typeof text !== "string" || text.length > 5_000_000) {
     throw new Error("取込JSONは500万文字以内の文字列で指定してください。");

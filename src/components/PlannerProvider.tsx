@@ -53,6 +53,7 @@ type PlannerProviderProps = {
 
 const PlannerContext = createContext<PlannerContextValue | null>(null);
 
+// 履修データと読み込み・保存状態を管理し、配下の画面へ共有する。
 export const PlannerProvider = ({ children }: PlannerProviderProps) => {
   const [state, setState] = useState<PlannerState>({
     snapshot: null,
@@ -63,6 +64,7 @@ export const PlannerProvider = ({ children }: PlannerProviderProps) => {
   const [isSaving, setIsSaving] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
+  // 初回データを読み込み、Providerが破棄された後の状態更新を防ぐ。
   useEffect(() => {
     let active = true;
 
@@ -106,6 +108,7 @@ export const PlannerProvider = ({ children }: PlannerProviderProps) => {
     };
   }, []);
 
+  // 処理中の状態管理と、操作後の再読み込み・エラー表示を共通化する。
   const runPlannerAction = async <Result,>(
     action: (api: CoursePlannerApi, snapshot: PlannerSnapshot) => Promise<Result>,
     onSuccess?: (
@@ -147,6 +150,7 @@ export const PlannerProvider = ({ children }: PlannerProviderProps) => {
     }
   };
 
+  // 取り込み・復元の結果に含まれる最新データで、画面の状態を更新する。
   const importCatalog = async (
     request: CatalogImportRequest,
   ): Promise<CatalogImportResult> => {
@@ -194,6 +198,7 @@ export const PlannerProvider = ({ children }: PlannerProviderProps) => {
     }
   };
 
+  // カゴ・履修・成績・資格の操作を、対応するAPIと共通の更新処理へつなぐ。
   const toggleBasketCourse = (courseId: string): Promise<void> =>
     runPlannerAction((api, snapshot) => {
       if (snapshot.basketCourseIds.includes(courseId)) {
@@ -269,6 +274,7 @@ export const PlannerProvider = ({ children }: PlannerProviderProps) => {
   );
 };
 
+// 各画面から共有データと操作関数を取り出し、Provider外での使用はエラーにする。
 export const usePlanner = (): PlannerContextValue => {
   const context = useContext(PlannerContext);
 
