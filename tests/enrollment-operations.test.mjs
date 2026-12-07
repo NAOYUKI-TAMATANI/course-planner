@@ -96,12 +96,8 @@ test("仮成績とカゴは再接続後も残り、確定前はGPAと取得単�
   assert.equal(snapshot.graduationProgress.totalEarnedUnits, 0);
 });
 
-test("履修中の科目がない場合と成績未入力がある場合は学期を更新しない", (t) => {
+test("成績未入力の科目がある場合は学期を更新しない", (t) => {
   createTestDatabase(t);
-  const initial = readPlannerSnapshot();
-  assert.throws(() => advanceTerm(), /履修中の科目がない/);
-  assert.deepEqual(readPlannerSnapshot(), initial);
-
   const [first] = register("c001", "c004");
   saveDraftGrade(first.id, "S");
   const before = readPlannerSnapshot();
@@ -209,4 +205,92 @@ test("Q4を締めると翌年度・次年次のQ1へ進む", (t) => {
   assert.equal(snapshot.failedEnrollments.length, 4);
   assert.equal(snapshot.graduationProgress.totalEarnedUnits, 0);
   assert.equal(calculateGpa(snapshot.gpaEntries), 0);
+});
+
+test("履修0科目でも過去の成績を保って次Qへ進み、再接続後も保存される", (t) => {
+  const { connection, directory } = createTestDatabase(t);
+  const enrollments = register("c001", "c004");
+  for (const enrollment of enrollments) {
+    saveDraftGrade(enrollment.id, enrollment.courseId === "c001" ? "S" : "F");
+  }
+  advanceTerm();
+  const before = readPlannerSnapshot();
+
+  // 空き学期を進めても、以前の取得単位・GPA・F履歴は維持する。
+  assert.deepEqual(advanceTerm(), {
+    removedCourseNames: [],
+    grantedCourseNames: [],
+  });
+  const after = readPlannerSnapshot();
+  assert.equal(after.currentTerm.termNo, 3);
+  for (const key of [
+    "acquiredEnrollments", "failedEnrollments", "gpaEntries", "graduationProgress",
+  ]) {
+    assert.deepEqual(after[key], before[key], key);
+  }
+  assert.deepEqual(after.currentEnrollments, []);
+  assert.ok(connection.prepare(
+    "SELECT closed_at FROM terms WHERE term_no = 2",
+  ).pluck().get());
+
+  closeDatabase();
+  openDatabase(directory, true);
+  assert.deepEqual(readPlannerSnapshot(), after);
+  assert.equal(register("c009").length, 1);
+});
+
+test("履修0科目のQ4を終了すると翌年度・次年次のQ1へ進む", (t) => {
+  const { connection } = createTestDatabase(t);
+  for (let quarter = 1; quarter <= 4; quarter++) {
+    assert.equal(readPlannerSnapshot().currentTerm.quarter, quarter);
+    advanceTerm();
+  }
+
+  const snapshot = readPlannerSnapshot();
+  assert.deepEqual(snapshot.currentTerm, {
+    id: 5,
+    termNo: 5,
+    academicYear: 2028,
+    quarter: 1,
+    yearLevel: 2,
+    closedAt: null,
+  });
+  assert.equal(connection.prepare(
+    "SELECT COUNT(*) FROM enrollments",
+  ).pluck().get(), 0);
+  assert.equal(snapshot.graduationProgress.totalEarnedUnits, 0);
+  assert.equal(calculateGpa(snapshot.gpaEntries), null);
+});
+
+test("履修0科目でも32学期を消費して終了し、33学期には進まない", (t) => {
+  const { connection, directory } = createTestDatabase(t);
+
+  // 空き学期も上限に含め、32学期すべてを終了する。
+  for (let termNo = 1; termNo <= 32; termNo++) {
+    assert.equal(readPlannerSnapshot().currentTerm.termNo, termNo);
+    advanceTerm();
+  }
+
+  const snapshot = readPlannerSnapshot();
+  assert.equal(snapshot.currentTerm.termNo, 32);
+  assert.equal(snapshot.currentTerm.yearLevel, 8);
+  assert.equal(snapshot.currentTerm.quarter, 4);
+  assert.ok(snapshot.currentTerm.closedAt);
+  assert.equal(connection.prepare(
+    "SELECT COUNT(*) FROM terms",
+  ).pluck().get(), 32);
+  assert.equal(connection.prepare(
+    "SELECT COUNT(*) FROM terms WHERE closed_at IS NOT NULL",
+  ).pluck().get(), 32);
+  assert.equal(connection.prepare(
+    "SELECT COUNT(*) FROM enrollments",
+  ).pluck().get(), 0);
+
+  assert.throws(() => advanceTerm(), /すでに終了/);
+  assert.throws(() => addCourseToBasket("c009"), /すべて終了/);
+  assert.deepEqual(readPlannerSnapshot(), snapshot);
+
+  closeDatabase();
+  openDatabase(directory, true);
+  assert.deepEqual(readPlannerSnapshot(), snapshot);
 });

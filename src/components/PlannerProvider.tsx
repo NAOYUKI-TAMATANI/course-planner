@@ -1,10 +1,12 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, useRef, useCallback, type ReactNode } from "react";
 import type { CorrectionGrade, Grade, PlannerSnapshot, QualificationDisableResult } from "@/types/planners";
 import type {
   AdvanceTermResponse, CoursePlannerApi, RestoreBackupResult, CatalogImportRequest, CatalogImportResult,
 } from "@/types/desktop-api";
+import { usePathname } from "next/navigation";
+import { executePlannerAction, getPlannerErrorMessage, readActionSnapshot } from "@/lib/planner-action";
 
 type PlannerState = {
   snapshot: PlannerSnapshot | null;
@@ -15,6 +17,7 @@ type PlannerState = {
 type PlannerContextValue = PlannerState & {
   isSaving: boolean;
   actionError: string | null;
+  clearActionError: () => void;
   toggleBasketCourse: (courseId: string) => Promise<void>;
   submitBasket: () => Promise<void>;
   clearBasket: () => Promise<void>;
@@ -62,7 +65,30 @@ export const PlannerProvider = ({ children }: PlannerProviderProps) => {
   });
 
   const [isSaving, setIsSaving] = useState(false);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const savingRef = useRef(false);
+  const pathname = usePathname();
+  const errorVersion = useRef(0);
+  const [actionIssue, setActionIssue] = useState<{
+    pathname: string | null;
+    message: string;
+  } | null>(null);
+
+  // 別の画面に属するエラーは破棄し、戻ってきたときにも再表示しない。
+  if (actionIssue && actionIssue.pathname !== pathname) {
+    setActionIssue(null);
+  }
+  const actionError = actionIssue && actionIssue.pathname === pathname
+    ? actionIssue.message : null;
+
+  const setActionError = (message: string | null): void => {
+    setActionIssue(message === null ? null : { pathname, message });
+  };
+
+  // ダイアログなどを開いた後に、古い処理のエラーが戻ることも防ぐ。
+  const clearActionError = useCallback(() => {
+    errorVersion.current++;
+    setActionIssue(null);
+  }, []);
 
   // 初回データを読み込み、Providerが破棄された後の状態更新を防ぐ。
   useEffect(() => {
@@ -109,91 +135,115 @@ export const PlannerProvider = ({ children }: PlannerProviderProps) => {
   }, []);
 
   // 処理中の状態管理と、操作後の再読み込み・エラー表示を共通化する。
+  // 最新データを反映し、再取得できなければ古い表示を解除する。
+  const updateSnapshot = (snapshot: PlannerSnapshot | null): void => {
+    setState({
+      snapshot,
+      isLoading: false,
+      error: snapshot === null
+        ? "最新のデータを表示できません。アプリを開き直して状態を確認してください。"
+        : null,
+    });
+  };
+
+  // 保存・再取得・完了通知を分けて扱う。
   const runPlannerAction = async <Result,>(
     action: (api: CoursePlannerApi, snapshot: PlannerSnapshot) => Promise<Result>,
     onSuccess?: (
       result: Result,
       updatedSnapshot: PlannerSnapshot,
     ) => void,
-    getErrorMessage?: (cause: unknown) => string,
   ): Promise<void> => {
     const api = window.coursePlanner;
     const snapshot = state.snapshot;
+    if (!api || !snapshot || savingRef.current) return;
 
-    if (!api || !snapshot || isSaving) {
-      return;
-    }
-
+    savingRef.current = true;
     setIsSaving(true);
-    setActionError(null);
+    clearActionError();
+    const version = errorVersion.current;
+    const showError = (message: string): void => {
+      if (errorVersion.current === version) setActionError(message);
+    };
 
     try {
-      const result = await action(api, snapshot);
-      const upDatedSnapshot = await api.getSnapshot();
-
-      setState({
-        snapshot: upDatedSnapshot,
-        isLoading: false,
-        error: null,
-      });
-
-      // 操作結果と、確定後の最新データを呼出元へ渡す。
-      onSuccess?.(result, upDatedSnapshot);
-    } catch (cause) {
-      console.error("履修データの操作に失敗しました", cause);
-      setActionError(
-        getErrorMessage?.(cause) ??
-        "変更を反映できませんでした・画面を再読み込みして状態を確認してください。",
+      const outcome = await executePlannerAction(
+        () => action(api, snapshot),
+        () => api.getSnapshot(),
       );
+      updateSnapshot(outcome.snapshot);
+      if (outcome.status !== "saved") {
+        showError(outcome.message);
+        return;
+      }
+
+      // 保存後の通知エラーを、保存失敗として表示しない。
+      try {
+        await onSuccess?.(outcome.result, outcome.snapshot);
+      } catch (cause) {
+        console.error("保存後の通知に失敗しました:", cause);
+        showError(
+          "変更は保存されましたが、完了後の表示処理に失敗しました。\n"
+          + getPlannerErrorMessage(cause, "表示内容を確認してください。"),
+        );
+      }
     } finally {
+      savingRef.current = false;
       setIsSaving(false);
     }
   };
 
-  // 取り込み・復元の結果に含まれる最新データで、画面の状態を更新する。
+  // 取り込み・復元が失敗した場合も再取得し、呼び出し元へ理由を返す。
   const importCatalog = async (
     request: CatalogImportRequest,
   ): Promise<CatalogImportResult> => {
     const api = window.coursePlanner;
-    if (!api || isSaving) {
+    if (!api || savingRef.current) {
       throw new Error("更新を開始できません。処理の完了を待ってください。");
     }
 
+    savingRef.current = true;
     setIsSaving(true);
-    setActionError(null);
-
+    clearActionError();
     try {
       const result = await api.importCatalog(request);
-      setState({
-        snapshot: result.snapshot,
-        isLoading: false,
-        error: null,
-      });
+      updateSnapshot(result.snapshot);
       return result;
+    } catch (cause) {
+      const refreshed = await readActionSnapshot(() => api.getSnapshot());
+      updateSnapshot(refreshed.snapshot);
+      throw new Error([
+        getPlannerErrorMessage(cause, "科目情報を更新できませんでした。"),
+        refreshed.error,
+      ].filter(Boolean).join("\n"), { cause });
     } finally {
+      savingRef.current = false;
       setIsSaving(false);
     }
   };
 
   const restoreBackup = async (): Promise<RestoreBackupResult | null> => {
     const api = window.coursePlanner;
-    if (!api || isSaving) {
+    if (!api || savingRef.current) {
       throw new Error("復元を開始できません。処理の完了を待ってください。");
     }
 
+    savingRef.current = true;
     setIsSaving(true);
-    setActionError(null);
+    clearActionError();
     try {
       const result = await api.restoreBackup();
-      if (result) {
-        setState({
-          snapshot: result.snapshot,
-          isLoading: false,
-          error: null,
-        });
-      }
+      if (result) updateSnapshot(result.snapshot);
       return result;
+    } catch (cause) {
+      const refreshed = await readActionSnapshot(() => api.getSnapshot());
+      updateSnapshot(refreshed.snapshot);
+      throw new Error([
+        getPlannerErrorMessage(cause, "バックアップを復元できませんでした。"),
+        refreshed.error,
+      ].filter(Boolean).join("\n"), { cause });
     } finally {
+      savingRef.current = false;
       setIsSaving(false);
     }
   };
@@ -243,15 +293,6 @@ export const PlannerProvider = ({ children }: PlannerProviderProps) => {
         ? api.enableQualification(sourceId)
         : api.disableQualification(sourceId),
       onSuccess,
-      (cause) => {
-        if (cause instanceof Error) {
-          return cause.message.replace(
-            /^Error invoking remote method '[^']+': (Error: )?/,
-            "",
-          );
-        }
-        return "資格認定の設定を変更できませんでした。";
-      },
     );
 
   const correctGrade = (
@@ -268,7 +309,13 @@ export const PlannerProvider = ({ children }: PlannerProviderProps) => {
 
   return (
     <PlannerContext.Provider
-      value={{ ...state, isSaving, actionError, toggleBasketCourse, submitBasket, cancelEnrollment, clearBasket, saveDraftGrade, advanceTerm, correctGrade, setQualificationEnabled, restoreBackup, importCatalog }}>
+      value={{
+        ...state, isSaving, actionError, clearActionError,
+        toggleBasketCourse, submitBasket, cancelEnrollment,
+        clearBasket, saveDraftGrade, advanceTerm, correctGrade,
+        setQualificationEnabled, restoreBackup, importCatalog,
+      }}
+    >
       {children}
     </PlannerContext.Provider>
   );

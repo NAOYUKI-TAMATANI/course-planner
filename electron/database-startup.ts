@@ -5,7 +5,7 @@ import { constants, existsSync, mkdirSync, renameSync } from "node:fs";
 import { copyFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { openDatabase } from "./database.js";
-import { prepareRestoreCandidate } from "./database-restore.js";
+import { prepareStartupMigration } from "./database-startup-migration.js";
 import { pruneBackupHistory } from "./database-backup.js";
 
 // DBの補助ファイルが残っていないか確認し、残っていれば切り替えを止める。
@@ -47,7 +47,7 @@ export const openPlannerDatabase = async (
   }
 
   // 原本を退避して移行済みコピーへ切り替え、失敗時は切り戻しを試みる。
-  const prepared = await prepareRestoreCandidate(databasePath, dataDirectory);
+  const prepared = await prepareStartupMigration(databasePath, dataDirectory);
   const rollbackPath = join(dataDirectory, `.migration-rollback-${randomUUID()}.sqlite3`);
   const warnings: string[] = [];
 
@@ -61,6 +61,7 @@ export const openPlannerDatabase = async (
     let replaced = false;
 
     try {
+      prepared.releaseSource();
       checkSidecars(databasePath);
       renameSync(prepared.workingPath, databasePath);
       replaced = true;

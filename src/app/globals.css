@@ -730,8 +730,8 @@ main p {
 /* 成績訂正画面の枠・背景・入力欄・確認／キャンセルボタン。 */
 .grade-correction-dialog {
   width: 520px;
-  max-width: calc(100VW-40px);
-  max-height: calc(100vh-40px);
+  max-width: calc(100VW - 40px);
+  max-height: calc(100vh - 40px);
   margin: auto;
   padding: 20px;
   overflow: auto;
@@ -1574,4 +1574,19 @@ button:focus-visible {
 /* 操作できない間は、ボタンを薄く表示する。 */
 .acquired-history-open-button:disabled {
   opacity: 0.48;
+}
+
+/* 卒業要件への未割り当てや、分類変更に関する注意を表示する。 */
+.catalog-import-warning {
+  margin-top: 16px;
+  padding: 12px 16px;
+  border: 1px solid #e5dcc1;
+  border-radius: 10px;
+  background: #faf6e5;
+  color: #6b603b;
+  overflow-wrap: anywhere;
+}
+
+.catalog-import-warning p {
+  color: inherit;
 }

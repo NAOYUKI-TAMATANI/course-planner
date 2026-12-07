@@ -16,9 +16,11 @@ export default function AppHeader() {
     <header className="app-header">
       <div className="app-name">履修管理アプリ</div>
 
-      {/* 現在の学期を表示し、データの取得前は「-」を表示する。 */}
+      {/* 在籍終了後は、終了状態と最終学期を表示する。 */}
       <p className="current-term">
-        現在の学期：
+        {currentTerm && currentTerm.closedAt !== null
+          ? "在籍期間終了："
+          : "現在の学期："}
         {currentTerm
           ? `${currentTerm.yearLevel}年次 / Q${currentTerm.quarter}`
           : "-"

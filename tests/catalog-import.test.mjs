@@ -13,6 +13,8 @@ import {
   addCourseToBasket, registerBasketCourses, saveDraftGrade, advanceTerm, correctGrade, readPlannerSnapshot,
 } from "../dist-electron/electron/planner-repository.js";
 import { createTestDatabase } from "./helpers/database.mjs";
+import { buildCatalogImportPreview } from "../dist-electron/src/lib/catalog-import-preview.js";
+import { getCatalogRequirementWarnings } from "../dist-electron/src/lib/catalog-import-warnings.js";
 
 const example = JSON.parse(readFileSync(
   new URL("../examples/catalog-import-example.json", import.meta.url), "utf8",
@@ -35,7 +37,16 @@ const setup = (t) => {
   const apply = (value = data, selected = choices) =>
     importCatalogWithBackup(connection, directory, request(value, selected));
 
-  return { connection, directory, data, choices, request, apply };
+  // 画面と同じ対応内容から、卒業要件に関する注意文を取得する。
+  const warnings = (value = data, selected = choices) => {
+    const context = readCatalogImportContext(connection);
+    const preview = buildCatalogImportPreview(value, context, selected);
+    return getCatalogRequirementWarnings(value, context, preview.rows);
+  };
+
+  return {
+    connection, directory, data, choices, request, apply, warnings,
+  };
 };
 
 test("更新前のバックアップ・原本ハッシュ・コード保持・直近2件の保持", async (t) => {
@@ -124,7 +135,7 @@ test("科目名・単位を更新しても成績・F・訂正・仮成績を保�
 });
 
 test("新規科目・前提OR・卒業要件の切替と旧版の保持", async (t) => {
-  const { connection, data, choices, apply } = setup(t);
+  const { connection, data, choices, apply, warnings } = setup(t);
   addCourseToBasket("c001");
   registerBasketCourses();
   saveDraftGrade(readPlannerSnapshot().currentEnrollments[0].id, "S");
@@ -166,6 +177,8 @@ test("新規科目・前提OR・卒業要件の切替と旧版の保持", async 
     ],
   };
 
+  // 卒業要件へ明示的に割り当てた場合は、注意を表示しない。
+  assert.deepEqual(warnings(), []);
   const result = await apply();
   assert.equal(result.importedCount, 4);
   assert.equal(result.snapshot.catalog.length, 231);
@@ -271,7 +284,7 @@ test("履修中の受講条件変更とバックアップ保存失敗では更�
   assert.deepEqual(readCatalogImportContext(connection), before);
 });
 
-test("DB書込の途中で失敗した場合は科目変更と取込履歴を取り消す",  (t) => {
+test("DB書込の途中で失敗した場合は科目変更と取込履歴を取り消す", (t) => {
   const { connection, data, choices, request } = setup(t);
   const before = readCatalogImportContext(connection);
   const batches = connection.prepare(
@@ -298,4 +311,74 @@ test("DB書込の途中で失敗した場合は科目変更と取込履歴を取
   assert.deepEqual(connection.prepare(
     "SELECT * FROM import_batches ORDER BY id",
   ).all(), batches);
+});
+
+test("卒業要件を更新せず新規科目を追加する場合は未割り当てを知らせる", async (t) => {
+  const { data, choices, apply, warnings } = setup(t);
+  Object.assign(data.courses[0], {
+    name: "追加の専門科目",
+    majorCategory: "専門",
+    subCategory: "マネジメント",
+    gradBucket: "専門科目",
+  });
+  choices[0].action = "new";
+  choices[0].courseId = null;
+
+  assert.equal(warnings().length, 1);
+  assert.match(warnings()[0], /新規1科目.*未割り当て.*追加の専門科目/);
+  const before = readPlannerSnapshot().graduationRequirements;
+  const { snapshot } = await apply();
+  assert.deepEqual(snapshot.graduationRequirements, before);
+
+  // 注意文どおり、総単位には加算されても専門区分には加算されない。
+  const course = snapshot.catalog.find((item) => item.name === "追加の専門科目");
+  addCourseToBasket(course.id);
+  registerBasketCourses();
+  saveDraftGrade(readPlannerSnapshot().currentEnrollments[0].id, "A");
+  advanceTerm();
+
+  const after = readPlannerSnapshot();
+  const major = after.graduationRequirements.requirements.find(
+    (rule) => rule.ruleKey === "major",
+  );
+  assert.equal(after.graduationProgress.totalEarnedUnits, 1);
+  assert.equal(after.graduationProgress.earnedUnitsByRequirementId[major.id], 0);
+});
+
+test("既存科目の分類変更では現在の卒業要件の割り当てが残ると知らせる", async (t) => {
+  const { data, apply, warnings } = setup(t);
+  const before = readPlannerSnapshot().graduationRequirements;
+  Object.assign(data.courses[0], {
+    majorCategory: "専門",
+    subCategory: "マネジメント",
+    gradBucket: "専門科目",
+  });
+
+  assert.equal(warnings().length, 1);
+  assert.match(warnings()[0], /分類を変更する1科目.*現在の割り当てを維持/);
+  assert.match(warnings()[0], /アカデミックリテラシー/);
+
+  const { snapshot } = await apply();
+  assert.deepEqual(snapshot.graduationRequirements, before);
+});
+
+test("総単位・自由選択の参照だけでは区分への割り当てとせず、対象外は警告しない", (t) => {
+  const { connection, choices, warnings } = setup(t);
+
+  // テスト用DBから区分別の割り当てだけを外す。
+  connection.prepare(`
+    DELETE FROM requirement_courses
+    WHERE course_id = 'c001'
+      AND requirement_id IN (
+        SELECT id FROM graduation_requirements WHERE kind NOT IN ('total', 'free')
+      )
+  `).run();
+
+  assert.equal(warnings().length, 1);
+  assert.match(warnings()[0], /既存1科目.*未割り当て/);
+  assert.deepEqual(warnings(undefined, []), []);
+
+  choices[0].action = "skip";
+  choices[0].courseId = null;
+  assert.deepEqual(warnings(), []);
 });

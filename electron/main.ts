@@ -1,6 +1,6 @@
 import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent, dialog, protocol } from "electron";
 import { join } from "node:path";
-import { closeDatabase, getDatabase, installRestoreCandidate } from "./database.js";
+import { closeDatabase, getDatabase, installRestoreCandidate, RestoreRecoveryError } from "./database.js";
 import { addCourseToBasket, readPlannerSnapshot, removeCourseFromBasket, registerBasketCourses, cancelEnrollment, clearCourseBasket, saveDraftGrade, advanceTerm, correctGrade, enableQualification, disableQualification } from "./planner-repository.js";
 import { gradeValues, type CorrectionGrade } from "../src/types/planners.js";
 import { isManagedBackupPath, pruneBackupHistory, writeAutomaticBackup, writeDatabaseBackup } from "./database-backup.js";
@@ -10,6 +10,32 @@ import { openPlannerDatabase } from "./database-startup.js";
 import { devServerUrl, productionUrl, isTrustedPageUrl, registerAppProtocol } from "./app-protocol.js";
 import { readCatalogImportContext } from "./catalog-import-context.js";
 import { importCatalogWithBackup } from "./catalog-import-service.js";
+import { reportStartupError } from "./startup-error.js";
+import { mkdirSync } from "node:fs";
+
+// 開発起動のDB・バックアップ・ログを、インストール版から分離する。
+if (!app.isPackaged) {
+  let developmentDataDirectory: string | null = null;
+  try {
+    developmentDataDirectory = join(app.getPath("appData"), "course-planner-dev");
+    mkdirSync(developmentDataDirectory, { recursive: true });
+    app.setPath("userData", developmentDataDirectory);
+    app.setPath("sessionData", developmentDataDirectory);
+  } catch (cause) {
+    // 保存先の設定に失敗した場合は、本番の保存先で起動を続けない。
+    reportStartupError(cause, {
+      getDataDirectory: () => {
+        if (developmentDataDirectory === null) {
+          throw new Error("開発用データの保存先を取得できませんでした。");
+        }
+        return developmentDataDirectory;
+      },
+      getVersion: () => app.getVersion(),
+      showErrorBox: (title, content) => dialog.showErrorBox(title, content),
+    });
+    app.exit(1);
+  }
+}
 
 // 配布版や--static起動では同梱画面を使い、それ以外は開発サーバーを使う。
 const staticMode = app.isPackaged || process.argv.includes("--static");
@@ -33,6 +59,7 @@ let mainWindow: BrowserWindow | null = null;
 let pendingBackup: Promise<void> | null = null;
 let isRestoring = false;
 let isImporting = false;
+let isRecoveryRequired = false;
 
 // アプリ専用の保存先から、自動バックアップ用フォルダーの場所を求める。
 const getAutomaticBackupDirectory = (): string =>
@@ -85,6 +112,11 @@ const assertTrustedSender = (event: IpcMainInvokeEvent): void => {
     !isTrustedPageUrl(senderFrame.url, staticMode)
   ) {
     throw new Error("許可されていない画面からの呼び出しです。");
+  }
+
+  // 復旧不能になった後は、終了まで追加操作を受け付けない。
+  if (isRecoveryRequired) {
+    throw new Error("DBの復旧が必要なため操作できません。アプリを開き直してください。");
   }
 
   if (isImporting) {
@@ -211,9 +243,16 @@ if (!hasLock) {
       );
 
     } catch (error) {
-      // 起動準備に失敗した場合は、ログを残してアプリを終了する。
-      console.log("[DB] 初期化に失敗しました:", error);
-      app.quit();
+      // 起動失敗を画面とログに残し、通知後に終了する。
+      try {
+        reportStartupError(error, {
+          getDataDirectory: () => app.getPath("userData"),
+          getVersion: () => app.getVersion(),
+          showErrorBox: (title, content) => dialog.showErrorBox(title, content),
+        });
+      } finally {
+        app.quit();
+      }
       return;
     }
 
@@ -365,6 +404,27 @@ if (!hasLock) {
               });
             }
           });
+        } catch (cause) {
+          if (cause instanceof RestoreRecoveryError) {
+            isRecoveryRequired = true;
+            console.error("復元後のDB接続を復旧できませんでした:", cause);
+            try {
+              dialog.showErrorBox(
+                "復元後のDB接続を復旧できませんでした",
+                [
+                  "操作を続けられないため、アプリを終了します。",
+                  `復元前の退避先:\n${cause.backupPath}`,
+                  "DBや退避ファイルは削除せずに保管してください。"
+                  + "再起動しても開けない場合は、退避ファイルからの復旧が必要です。",
+                ].join("\n\n"),
+              );
+            } catch (notificationCause) {
+              console.error("復旧エラーの表示に失敗しました:", notificationCause);
+            } finally {
+              app.quit();
+            }
+          }
+          throw cause;
         } finally {
           isRestoring = false;
         }

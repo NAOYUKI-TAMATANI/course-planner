@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { copyFile, mkdir, readFile, readdir } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
+import { copyFile, mkdir, readFile, readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import Database from "better-sqlite3";
@@ -70,7 +71,7 @@ const legacyFixture = `
 `;
 
 // 指定した形式のテスト用DBファイルを、一時フォルダーに作る。
-const createOldDatabase = async (t, format) => {
+const createOldDatabase = async (t, format, wal = false) => {
   const { connection, directory } = createTestDatabase(t);
   const filePath = join(directory, "old.sqlite3");
 
@@ -97,14 +98,28 @@ const createOldDatabase = async (t, format) => {
   try {
     db.exec(format === "版2" ? version2Schema : legacyFixture);
     assert.equal(db.pragma("user_version", { simple: true }), format === "版2" ? 2 : 0);
+    if (wal) {
+      assert.equal(db.pragma("journal_mode = WAL", { simple: true }), "wal");
+    }
   } finally {
     db.close();
   }
   return { directory, filePath };
 };
 
+// WAL形式の旧DBを、起動時移行のテスト専用フォルダーに用意する。
+const createStartupDatabase = async (t, format) => {
+  const { directory, filePath } = await createOldDatabase(t, format, true);
+  const startupDirectory = join(directory, "startup-wal");
+  await mkdir(startupDirectory);
+  const databasePath = join(startupDirectory, "course-planner.sqlite3");
+  await copyFile(filePath, databasePath);
+  closeDatabase();
+  return { startupDirectory, databasePath };
+};
+
 // 版3への移行と、成績・履歴・仮成績などの保持を確認する。
-const checkMigrated = (format) => {
+const checkMigrated = (format, draftGrade = "A") => {
   const db = getDatabase();
   const snapshot = readPlannerSnapshot();
   assert.equal(db.pragma("user_version", { simple: true }), 3);
@@ -131,7 +146,7 @@ const checkMigrated = (format) => {
   assert.equal(snapshot.currentEnrollments.length, 1);
   assert.equal(snapshot.currentEnrollments[0].courseId, "c007");
   assert.equal(snapshot.currentEnrollments[0].courseName, "旧情報リテラシー");
-  assert.equal(snapshot.currentEnrollments[0].draftGrade, "A");
+  assert.equal(snapshot.currentEnrollments[0].draftGrade, draftGrade);
   assert.equal(calculateGpa(snapshot.gpaEntries), 2);
   assert.equal(snapshot.graduationProgress.totalEarnedUnits, format === "版2" ? 2 : 7);
 
@@ -221,3 +236,91 @@ test("不正な旧データは移行せず、選択ファイルと現在のデ�
     );
   }
 });
+
+for (const format of ["版2", "旧形式"]) {
+  test(`${format}のWAL形式DBを移行し、再起動後も保持する`, async (t) => {
+    const { startupDirectory } = await createStartupDatabase(t, format);
+    assert.equal(await openPlannerDatabase(startupDirectory), null);
+    const snapshot = checkMigrated(format);
+    const backupDirectory = join(startupDirectory, "migration-backups");
+    const files = await readdir(backupDirectory);
+    assert.equal(files.length, 1);
+
+    closeDatabase();
+    assert.equal(await openPlannerDatabase(startupDirectory), null);
+    assert.deepEqual(readPlannerSnapshot(), snapshot);
+    assert.deepEqual(await readdir(backupDirectory), files);
+  });
+
+  test(`${format}のWALに残った仮成績を移行・退避する`, async (t) => {
+    const { startupDirectory, databasePath } = await createStartupDatabase(t, format);
+
+    // テスト用の子プロセスを強制終了し、更新がWALに残った状態を再現する。
+    const child = spawnSync(process.execPath, [
+      "-e",
+      `
+        const Database = require("better-sqlite3");
+        const db = new Database(process.argv[1], { fileMustExist: true });
+        db.pragma("journal_mode = WAL");
+        db.pragma("wal_autocheckpoint = 0");
+        db.exec(process.argv[2] === "版2"
+          ? "UPDATE enrollments SET draft_grade='B' WHERE course_id='c007' AND status='enrolled'"
+          : "UPDATE grade_drafts SET grade='B' WHERE course_id='c007'");
+        process.stdout.write("ready", () => process.kill(process.pid, "SIGKILL"));
+      `,
+      databasePath,
+      format,
+    ], { encoding: "utf8", timeout: 30000 });
+
+    assert.ifError(child.error);
+    assert.equal(child.stdout, "ready", child.stderr);
+    assert.ok((await stat(databasePath + "-wal")).size > 32);
+    assert.equal(await openPlannerDatabase(startupDirectory), null);
+    checkMigrated(format, "B");
+
+    const backupDirectory = join(startupDirectory, "migration-backups");
+    const files = await readdir(backupDirectory);
+    assert.equal(files.length, 1);
+    const backup = new Database(join(backupDirectory, files[0]), {
+      readonly: true,
+      fileMustExist: true,
+    });
+    try {
+      assert.equal(backup.pragma("journal_mode", { simple: true }), "delete");
+      assert.equal(backup.pragma("user_version", { simple: true }), format === "版2" ? 2 : 0);
+      const sql = format === "版2"
+        ? "SELECT draft_grade FROM enrollments WHERE course_id='c007' AND status='enrolled'"
+        : "SELECT grade FROM grade_drafts WHERE course_id='c007'";
+      assert.equal(backup.prepare(sql).pluck().get(), "B");
+    } finally {
+      backup.close();
+    }
+  });
+
+  test(`${format}の旧DBが使用中なら移行せず、接続終了後に再試行できる`, async (t) => {
+    const { startupDirectory, databasePath } = await createStartupDatabase(t, format);
+    const other = new Database(databasePath, { fileMustExist: true });
+    try {
+      other.exec(format === "版2"
+        ? "UPDATE enrollments SET draft_grade='B' WHERE course_id='c007' AND status='enrolled'"
+        : "UPDATE grade_drafts SET grade='B' WHERE course_id='c007'");
+
+      await assert.rejects(() => openPlannerDatabase(startupDirectory), /locked|busy/i);
+      assert.equal(other.pragma("user_version", { simple: true }), format === "版2" ? 2 : 0);
+      const sql = format === "版2"
+        ? "SELECT draft_grade FROM enrollments WHERE course_id='c007' AND status='enrolled'"
+        : "SELECT grade FROM grade_drafts WHERE course_id='c007'";
+      assert.equal(other.prepare(sql).pluck().get(), "B");
+      assert.deepEqual(
+        (await readdir(startupDirectory)).filter((name) =>
+          /^\.(startup|restore|migration-rollback)-/.test(name)),
+        [],
+      );
+    } finally {
+      other.close();
+    }
+
+    assert.equal(await openPlannerDatabase(startupDirectory), null);
+    checkMigrated(format, "B");
+  });
+}

@@ -206,10 +206,6 @@ export const readPlannerSnapshot = (
       `)
     .all();
 
-  if (currentTerm === undefined) {
-    throw new Error("現在の学期が設定されていません。");
-  }
-
   const gpaEntries = connection
     .prepare<[], GpaEntry>(`
         SELECT grade, units_snapshot AS units
@@ -628,10 +624,6 @@ export const advanceTerm = (): AdvanceTermResult => {
 
     if (currentTerm.closedAt !== null) {
       throw new Error("現在の学期はすでに終了しています。");
-    }
-
-    if (currentEnrollments.length === 0) {
-      throw new Error("履修中の科目がないため、学期を更新できません。");
     }
 
     if (currentEnrollments.some((enrollment) => enrollment.draftGrade === null)) {

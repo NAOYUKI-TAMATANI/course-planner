@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import fs, { existsSync } from "node:fs";
 import { copyFile, mkdir, readFile, readdir, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import test from "node:test";
 import Database from "better-sqlite3";
-import { getDatabase, installRestoreCandidate } from "../dist-electron/electron/database.js";
+import { getDatabase, installRestoreCandidate, RestoreRecoveryError } from "../dist-electron/electron/database.js";
 import {
   isManagedBackupPath, pruneBackupHistory, writeAutomaticBackup, writeDatabaseBackup
 } from "../dist-electron/electron/database-backup.js";
@@ -219,5 +219,50 @@ test("自動・復元前・移行前の履歴は日時で2世代に整理し、�
     const outsidePath = join(directory, names[2]);
     await writeFile(outsidePath, "keep");
     assert.equal(isManagedBackupPath(outsidePath, directory), false);
+  }
+});
+
+test("切り戻しにも失敗した場合は専用エラーで退避先を返し、復旧用ファイルを残す", async (t) => {
+  const { connection, directory } = createTestDatabase(t);
+  addCourseToBasket("c001");
+  const before = readPlannerSnapshot();
+  const filePath = join(directory, "saved.sqlite3");
+  await writeDatabaseBackup(connection, filePath);
+  const prepared = await prepareRestoreCandidate(filePath, directory);
+
+  // テスト用DBの切り戻しだけを意図的に失敗させる。
+  const originalRename = fs.renameSync;
+  t.mock.method(fs, "renameSync", (source, destination) => {
+    assert.equal(dirname(resolve(source)), resolve(directory));
+    assert.equal(dirname(resolve(destination)), resolve(directory));
+    if (basename(source).startsWith("rollback-")) {
+      throw new Error("test rollback failure");
+    }
+    return originalRename(source, destination);
+  });
+
+  let failure;
+  try {
+    await writeFile(prepared.workingPath, "not a database");
+    await assert.rejects(
+      () => installRestoreCandidate(prepared.workingPath),
+      (cause) => {
+        assert.ok(cause instanceof RestoreRecoveryError);
+        assert.equal(cause.errors.length, 2);
+        assert.match(cause.errors[1].message, /test rollback failure/);
+        failure = cause;
+        return true;
+      },
+    );
+
+    assert.throws(() => getDatabase(), /DBが初期化されていません/);
+    assert.deepEqual(readBackup(failure.backupPath), before);
+
+    const rollbackFiles = (await readdir(directory))
+      .filter((name) => name.startsWith("rollback-"));
+    assert.equal(rollbackFiles.length, 1);
+    assert.deepEqual(readBackup(join(directory, rollbackFiles[0])), before);
+  } finally {
+    await prepared.discard();
   }
 });

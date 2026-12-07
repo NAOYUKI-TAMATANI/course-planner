@@ -88,6 +88,8 @@ export default function GradesPage() {
 
   // 履修中・取得済みの科目と単位数、確定済み成績のGPA・履歴を表示用にまとめる。
   const currentTerm = snapshot?.currentTerm;
+  const isEnrollmentFinished = currentTerm !== undefined
+    && currentTerm.closedAt !== null;
   const enrollments = snapshot?.currentEnrollments ?? [];
   const totalUnits = enrollments.reduce(
     (total, enrollment) => total + enrollment.units,
@@ -110,19 +112,17 @@ export default function GradesPage() {
       return;
     }
 
-    if (enrollments.length === 0) {
-      window.alert("履修中の科目がないため、学期を更新できません。");
-      return;
-    }
-
     if (enrollments.some((enrollment) => enrollment.draftGrade === null)) {
       window.alert("すべての履修中科目の成績を入力してください。");
       return;
     }
 
-    const message =
-      `${currentTerm.yearLevel}年次 / Q${currentTerm.quarter}の` +
-      `${enrollments.length}科目の成績を確定します。よろしいですか？`;
+    // 0科目の場合は、学期数を消費することも確認する。
+    const termLabel = `${currentTerm.yearLevel}年次 / Q${currentTerm.quarter}`;
+    const message = enrollments.length === 0
+      ? `${termLabel}を履修0科目で終了します。\n`
+      + "履修しない場合も1学期分を消費します。よろしいですか？"
+      : `${termLabel}の${enrollments.length}科目の成績を確定します。よろしいですか？`;
 
     if (window.confirm(message)) {
       setTermUpdateResult(null);
@@ -144,7 +144,7 @@ export default function GradesPage() {
       {/* GPA・学期更新と、条件達成後の卒業演出ボタンを表示する。 */}
       <header className="grades-heading">
         <div>
-          <h1>履修中の成績</h1>
+          <h1>{isEnrollmentFinished ? "成績の記録" : "履修中の成績"}</h1>
         </div>
         <div className="grades-actions">
           <button
@@ -153,7 +153,7 @@ export default function GradesPage() {
             disabled={!currentTerm || currentTerm.closedAt !== null || isSaving}
             onClick={handleAdvanceTerm}
           >
-            学期を更新
+            {isEnrollmentFinished ? "在籍期間終了" : "学期を更新"}
           </button>
           {canCelebrate && (
             <button type="button" className="backup-save-button"
@@ -179,8 +179,16 @@ export default function GradesPage() {
         </p>
       )}
 
+      {/* 終了後も、取得済み科目の確認と成績訂正は利用できる。 */}
+      {isEnrollmentFinished && (
+        <p className="grades-empty" role="status">
+          在籍期間が終了しました。
+          取得済みの科目の確認や成績訂正は引き続き利用できます。
+        </p>
+      )}
+
       {/* 履修中の科目を表示し、仮成績の保存と登録解除を受け付ける。 */}
-      {snapshot && (
+      {snapshot && !isEnrollmentFinished && (
         <section className="grades-panel" aria-labelledby="enrolled-title">
           <div className="grades-panel-heading">
             <div>
@@ -201,7 +209,8 @@ export default function GradesPage() {
 
           {enrollments.length === 0 ? (
             <p className="grades-empty">
-              履修中の科目はありません。履修登録から科目を追加してください。
+              履修中の科目はありません。履修登録から科目を追加できます。
+              履修しない場合も「学期を更新」からこの学期を終了できます。
             </p>
           ) : (
             <div className="course-grid">
