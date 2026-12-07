@@ -10,6 +10,8 @@ import CatalogRequirementPreview from "@/components/CatalogRequirementPreview";
 import { parseCatalogImport } from "@/lib/catalog-import";
 import { findCatalogImportMatches } from "@/lib/catalog-import-matches";
 import { buildCatalogImportPreview } from "@/lib/catalog-import-preview";
+import { getCatalogRequirementWarnings } from "@/lib/catalog-import-warnings";
+import { getPlannerErrorMessage } from "@/lib/planner-action";
 
 type LoadedCatalog = {
   fileName: string;
@@ -19,13 +21,9 @@ type LoadedCatalog = {
   matches: CatalogImportMatch[];
 };
 
-// Electronの通信エラーに付く定型文を除き、表示用のメッセージに整える。
+// 通信エラーを共通の形式に整え、原因を表示する。
 const errorMessage = (cause: unknown): string =>
-  cause instanceof Error
-    ? cause.message.replace(
-      /^Error invoking remote method '[^']+': (Error: )?/, "",
-    )
-    : "科目情報の処理に失敗しました。";
+  getPlannerErrorMessage(cause, "科目情報の処理に失敗しました。");
 
 export default function CatalogImportPanel({
   disabled = false,
@@ -43,6 +41,14 @@ export default function CatalogImportPanel({
   const locked = disabled || loading || applying || isSaving;
   const preview = loaded
     ? buildCatalogImportPreview(loaded.data, loaded.context, choices) : null;
+  // 選択した対応方法をもとに、卒業要件への割り当ての注意を取得する。
+  const requirementWarnings = loaded && preview
+    ? getCatalogRequirementWarnings(
+      loaded.data,
+      loaded.context,
+      preview.rows,
+    )
+    : [];
   // 対応先がすべて確定し、エラーがなく、反映対象がある場合だけ実行を許可する。
   const canApply = Boolean(
     loaded && preview && preview.errors.length === 0
@@ -159,6 +165,28 @@ export default function CatalogImportPanel({
           <CatalogRequirementPreview
             data={loaded.data}
             context={loaded.context} />
+
+          {/* 選択中と反映前の確認時に、割り当てに関する注意を表示する。 */}
+          {requirementWarnings.length > 0 && (
+            <aside
+              className="catalog-import-warning"
+              role="note"
+              aria-labelledby="catalog-assignment-warning-title"
+            >
+              <h3 id="catalog-assignment-warning-title">
+                卒業要件への割り当ての確認
+              </h3>
+              <ul>
+                {requirementWarnings.map((message) => (
+                  <li key={message}>{message}</li>
+                ))}
+              </ul>
+              <p>
+                区分別に集計する場合は、卒業要件も含めて取り込み、
+                対象科目を指定してください。
+              </p>
+            </aside>
+          )}
 
           {confirming ? (
             <div className="catalog-import-confirm"

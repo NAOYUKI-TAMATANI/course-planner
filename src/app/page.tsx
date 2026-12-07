@@ -43,8 +43,29 @@ export default function RegistrationPage() {
   const [selectedCategory, setSelectedCategory] = useState("すべて");
   const [searchText, setSearchText] = useState("");
 
+  // 在籍期間終了後は、進捗と成績確認の案内を表示する。
+  if (snapshot && snapshot.currentTerm.closedAt !== null) {
+    return (
+      <main>
+        <GraduationProgressPanel
+          graduation={snapshot.graduationRequirements}
+          progress={snapshot.graduationProgress}
+          acquiredEnrollments={snapshot.acquiredEnrollments}
+        />
+        <section className="catalog-panel">
+          <h1>在籍期間が終了しました</h1>
+          <p>
+            取得済みの科目や成績は、成績管理画面で確認できます。
+            成績訂正やバックアップも引き続き利用できます。
+          </p>
+          {actionError && <p role="alert">{actionError}</p>}
+        </section>
+      </main>
+    );
+  }
+
   // 検索語を整え、年次・開講Q・前提科目などの受講条件を満たす候補を抽出する。
-  const normalizedSearch = searchText.trim().toLowerCase();
+  const normalizedSearch = searchText.normalize("NFKC").trim().toLowerCase();
   const eligibleCourses =
     snapshot === null
       ? []
@@ -65,7 +86,9 @@ export default function RegistrationPage() {
         (selectedCategory === "外国語科目" &&
           course.subCategory === "外国語科目");
 
+      // 科目名も同じルールで正規化してから部分一致で検索する。
       const matchesSearch = course.name
+        .normalize("NFKC")
         .toLowerCase()
         .includes(normalizedSearch);
 

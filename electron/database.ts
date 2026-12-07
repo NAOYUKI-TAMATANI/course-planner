@@ -10,6 +10,20 @@ import { randomUUID } from "node:crypto";
 import { copyFile, open, rm } from "node:fs/promises";
 import { writeDatabaseBackup } from "./database-backup.js";
 
+// DB接続の復旧に失敗したことと、復元前の退避先を伝える。
+export class RestoreRecoveryError extends AggregateError {
+  readonly backupPath: string;
+
+  constructor(backupPath: string, cause: unknown, rollbackCause: unknown) {
+    super(
+      [cause, rollbackCause],
+      `DBの切り戻しに失敗しました。復元前の退避先は${backupPath}です。`,
+    );
+    this.name = "RestoreRecoveryError";
+    this.backupPath = backupPath;
+  }
+}
+
 let database: Database.Database | null = null;
 
 // DBに接続し、版番号・構造の確認と初期データの準備を行う。
@@ -121,6 +135,7 @@ export const installRestoreCandidate = async (
   const rollbackPath = join(dataDirectory, `rollback-${id}.sqlite3`);
 
   const stagedFile = await open(workingPath, "r+");
+  let recoveryFailed = false;
   try {
     await stagedFile.sync();
   } finally {
@@ -156,18 +171,19 @@ export const installRestoreCandidate = async (
         }
         openDatabase(dataDirectory, true);
       } catch (rollbackCause) {
-        throw new AggregateError(
-          [cause, rollbackCause],
-          `DBの切り戻しに失敗しました。復元前の退避先は${backupPath}です。`,
-        );
+        recoveryFailed = true;
+        throw new RestoreRecoveryError(backupPath, cause, rollbackCause);
       }
       throw cause;
     }
 
     return backupPath;
   } finally {
-    await rm(rollbackPath, { force: true }).catch((cause) => {
-      console.error("切り戻し用ファイルの整理に失敗しました。", cause);
-    });
+    // 復旧できなかった場合は、切り戻し用コピーも復旧材料として残す。
+    if (!recoveryFailed) {
+      await rm(rollbackPath, { force: true }).catch((cause) => {
+        console.error("切り戻し用ファイルの整理に失敗しました。", cause);
+      });
+    }
   }
 };

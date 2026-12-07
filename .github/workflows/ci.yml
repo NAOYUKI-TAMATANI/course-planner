@@ -44,7 +44,37 @@ jobs:
         run: npx tsc --noEmit
 
       - name: Build Windows installer
-        run: npm run pack:win
+        run: npx electron-builder --win --x64 --publish never
+
+      # 同梱されたSQLiteをパッケージ版Electronで読み込み、メモリ上でSQLを確認する。
+      - name: Smoke test packaged SQLite
+        shell: pwsh
+        env:
+          ELECTRON_RUN_AS_NODE: "1"
+        run: |
+          $appPath = (Resolve-Path ".\release\win-unpacked\course-planner.exe").Path
+          $env:PLANNER_SMOKE_RESOURCES = (Resolve-Path ".\release\win-unpacked\resources").Path
+          $smokePath = Join-Path $env:RUNNER_TEMP "course-planner-sqlite-smoke.cjs"
+          $smokeScript = @'
+          const assert = require("node:assert/strict");
+          const { join } = require("node:path");
+          const Database = require(join(
+            process.env.PLANNER_SMOKE_RESOURCES,
+            "app.asar", "node_modules", "better-sqlite3",
+          ));
+          const database = new Database(":memory:");
+          try {
+            assert.equal(database.prepare("SELECT 1 AS value").get().value, 1);
+            console.log("Packaged SQLite smoke test passed.");
+          } finally {
+            database.close();
+          }
+          '@
+          Set-Content -LiteralPath $smokePath -Value $smokeScript -Encoding utf8
+          & $appPath $smokePath | Out-Host
+          if ($LASTEXITCODE -ne 0) {
+            throw "Packaged SQLite smoke test failed."
+          }
 
       - name: Upload Windows installer
         uses: actions/upload-artifact@v7

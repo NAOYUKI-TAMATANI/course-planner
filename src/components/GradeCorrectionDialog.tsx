@@ -18,15 +18,21 @@ export default function GradeCorrectionDialog({
 }: GradeCorrectionDialogProps) {
 
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const { correctGrade, isSaving, actionError } = usePlanner();
+  const {
+    correctGrade, isSaving, actionError, clearActionError,
+  } = usePlanner();
 
-  // ダイアログをモーダル表示し、コンポーネントの破棄時に閉じる。
+  // 開閉時に以前の操作エラーを消し、今回の訂正エラーと混ざらないようにする。
   useEffect(() => {
+    clearActionError();
     const dialog = dialogRef.current;
     dialog?.showModal();
 
-    return () => dialog?.close();
-  }, []);
+    return () => {
+      dialog?.close();
+      clearActionError();
+    };
+  }, [clearActionError]);
 
   // 評価の変更と訂正理由を検査し、確認で了承された場合だけ訂正を保存する。
   const handleSubmit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {

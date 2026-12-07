@@ -44,3 +44,11 @@ next-env.d.ts
 /dist-electron/
 
 /release/
+
+# 個人データを含むDBと、その補助ファイルを除外する。
+*.sqlite3
+*.sqlite3-*
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*

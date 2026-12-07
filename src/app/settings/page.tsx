@@ -4,6 +4,7 @@ import { useState } from "react";
 import { usePlanner } from "@/components/PlannerProvider";
 import CatalogImportPanel from "@/components/CatalogImportPanel";
 import GraduationCelebrationPreview from "@/components/GraduationCelebrationPreview";
+import { getPlannerErrorMessage } from "@/lib/planner-action";
 
 // 設定画面。資格認定・バックアップ・科目情報更新の操作をまとめる。
 export default function SettingPage() {
@@ -64,9 +65,10 @@ export default function SettingPage() {
       setBackupMessage(`バックアップを保存しました。\n${filePath}`);
     } catch (error) {
       console.error("バックアップの保存に失敗しました。", error);
-      setBackupError(
+      setBackupError(getPlannerErrorMessage(
+        error,
         "バックアップを保存できませんでした。別の保存先を選び、もう一度お試しください。",
-      );
+      ));
     } finally {
       setIsBackingUp(false);
     }
@@ -104,15 +106,10 @@ export default function SettingPage() {
     } catch (cause) {
       console.error("バックアップの復元に失敗しました。", cause);
       setBackupMessage("");
-      // エラー文の先頭に付くElectronの定型文を取り除き、本文を表示する。
-      setBackupError(
-        cause instanceof Error
-          ? cause.message.replace(
-            /^Error invoking remote method '[^']+': (Error: )?/,
-            "",
-          )
-          : "バックアップを復元できませんでした。",
-      );
+      setBackupError(getPlannerErrorMessage(
+        cause,
+        "バックアップを復元できませんでした。",
+      ));
     }
   };
 
