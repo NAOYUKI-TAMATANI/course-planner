@@ -1590,3 +1590,92 @@ button:focus-visible {
 .catalog-import-warning p {
   color: inherit;
 }
+
+/* 進捗表とカタログ上部を、左右20pxの余白で広げる。 */
+.registration-page {
+  width: calc(100% - 40px);
+}
+
+/* 科目カードの一覧は、これまでと同じ幅にそろえる。 */
+.registration-page .course-grid {
+  width: 100%;
+  max-width: none;
+  margin-inline: auto;
+}
+
+/* 検索欄を右端に配置する。 */
+.registration-page .catalog-search {
+  margin-left: auto;
+}
+
+/* 狭い画面では、左右の余白を12pxにする。 */
+@media (max-width: 760px) {
+  .registration-page {
+    width: calc(100% - 24px);
+  }
+}
+
+/* 進捗表の文字を少し大きくする。 */
+.registration-page .requirements-table {
+  font-size: 14px;
+}
+
+/* 4列目の区分と、7列目の進捗を中央にそろえる。 */
+.registration-page .requirements-table
+ :is(th, td):is(:nth-child(4), :nth-child(7)) {
+  text-align: center;
+}
+
+/* 進捗バーも列の中央に配置する。 */
+.registration-page .requirements-table
+  td:nth-child(7) .requirement-progress {
+  margin-inline: auto;
+}
+
+/* 備考欄の文字。 */
+.registration-page .requirements-table :is(th, td):nth-child(8) {
+  font-size: 13px;
+}
+
+/* 分野別の取得単位の文字。 */
+.registration-page .major-subprogress span {
+  font-size: 12px;
+}
+
+/* 科目カードの科目名。 */
+.registration-page .course-title-row h2 {
+  font-size: 16px;
+}
+
+/* 科目区分・単位・追加ボタンの文字。 */
+.registration-page .course-tags span,
+.registration-page .unit-pill,
+.registration-page .add-course-button {
+  font-size: 13px;
+}
+
+/* 必修・選択必修・選択の幅を統一し、中央に配置する。 */
+.registration-page .requirement-badge {
+  display: inline-block;
+  width: 72px;
+  min-height: 28px;
+  padding: 3px 7px;
+  font-size: 12px;
+  line-height: 20px;
+  text-align: justify;
+  text-align-last: justify;
+  text-justify: inter-character;
+  white-space: nowrap;
+}
+
+/* 成績管理画面を、左右20pxの余白で広げる。 */
+.grades-page {
+  width: calc(100% - 40px);
+}
+
+@media (max-width: 760px) {
+  .grades-page {
+    width: calc(100% - 24px);
+  }
+}
+
