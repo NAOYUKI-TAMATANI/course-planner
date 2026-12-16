@@ -46,7 +46,7 @@ export default function RegistrationPage() {
   // 在籍期間終了後は、進捗と成績確認の案内を表示する。
   if (snapshot && snapshot.currentTerm.closedAt !== null) {
     return (
-      <main>
+      <main className="registration-page">
         <GraduationProgressPanel
           graduation={snapshot.graduationRequirements}
           progress={snapshot.graduationProgress}
@@ -96,7 +96,7 @@ export default function RegistrationPage() {
     });
 
   return (
-    <main>
+    <main className="registration-page">
       {/* 卒業要件と確定済みの取得単位から、進捗表を表示する。 */}
       {snapshot && (
         <GraduationProgressPanel

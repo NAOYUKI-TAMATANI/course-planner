@@ -104,7 +104,6 @@ export default function GradesPage() {
   const gpa = calculateGpa(snapshot?.gpaEntries ?? []);
   const failedEnrollments = snapshot?.failedEnrollments ?? [];
   const gradeCorrections = snapshot?.gradeCorrections ?? [];
-  const qualificationRevocations = snapshot?.qualificationRevocations ?? [];
 
   // 仮成績の入力を確認し、ユーザーの了承後に学期更新を依頼する。
   const handleAdvanceTerm = (): void => {
@@ -140,7 +139,7 @@ export default function GradesPage() {
   }
 
   return (
-    <main>
+    <main className="grades-page">
       {/* GPA・学期更新と、条件達成後の卒業演出ボタンを表示する。 */}
       <header className="grades-heading">
         <div>
@@ -370,38 +369,6 @@ export default function GradesPage() {
                     {enrollment.units}単位
                   </span>
                 </span>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-
-      {/* 資格認定を取り消した科目と、認定日・取消日を履歴として表示する。 */}
-      {qualificationRevocations.length > 0 && (
-        <details className="grades-panel acquired-panel">
-          <summary className="acquired-summary">
-            <span>
-              <strong>認証取消履歴</strong>{" "}
-              <span className="grades-count">{qualificationRevocations.length}件</span>
-            </span>
-            <span className="acquired-chevron" aria-hidden="true">▼</span>
-          </summary>
-
-          <ul className="acquired-list">
-            {qualificationRevocations.map((entry) => (
-              <li key={entry.id}>
-                <div>
-                  <strong>{entry.courseName}</strong>
-                  <p>{entry.qualificationName}</p>
-                  <p>
-                    認定日 {entry.confirmedAt
-                      ? new Date(entry.confirmedAt).toLocaleDateString("ja-JP")
-                      : "未記録"}
-                    {" / "}
-                    取り消し日 {new Date(entry.revokedAt).toLocaleDateString("ja-JP")}
-                  </p>
-                </div>
-                <span className="unit-pill">N取消</span>
               </li>
             ))}
           </ul>
